@@ -575,7 +575,7 @@ class TestStage5Boss(unittest.TestCase):
     """The boss is a behind-the-knight duel: dodge each attack, strike when he kneels."""
 
     def _calm(self, st):
-        st.orbs.clear(); st.waves.clear(); st.claws.clear()
+        st.orbs.clear(); st.waves.clear(); st.breaths.clear()
         st.pillars.clear(); st.meteors.clear()
 
     def _strike(self, g, st):
@@ -654,7 +654,7 @@ class TestStage5Boss(unittest.TestCase):
         W = boss_mod.W
         # standing still gets hit
         self.assertGreater(trial("slam"), 0)
-        self.assertGreater(trial("claw"), 0)
+        self.assertGreater(trial("breath"), 0)
         self.assertGreater(trial("charge"), 0)
 
         def jump(st, inp):
@@ -665,7 +665,7 @@ class TestStage5Boss(unittest.TestCase):
 
         def duck(st, inp):
             b = st.boss
-            if st.claws or (b.state == "claw_prep" and b.t > 0.8):
+            if st.breaths or (b.state == "breath_prep" and b.t > 0.8):
                 inp.press("down")
             else:
                 inp.release("down")
@@ -677,7 +677,7 @@ class TestStage5Boss(unittest.TestCase):
             return None
 
         self.assertEqual(trial("slam", act=jump), 0, "jump clears the shockwave")
-        self.assertEqual(trial("claw", act=duck), 0, "ducking avoids the claw")
+        self.assertEqual(trial("breath", act=duck), 0, "ducking avoids the flame breath")
         self.assertEqual(trial("charge", move_to=other_side), 0, "the other side avoids the charge")
 
     def test_boss_speeds_up_with_phase(self):
@@ -746,7 +746,7 @@ def boss_bot(st, inp):
     for wv in st.waves:
         if wv.t >= 0 and 0.12 < (1 - wv.z) * wv.dur < 0.2 and k.on_ground:
             inp.press("up")
-    if st.claws or (b.state == "claw_prep" and b.t > 0.8):
+    if st.breaths or (b.state == "breath_prep" and b.t > 0.8):
         inp.press("down")
     if b.vulnerable and abs(b.x - k.x) < boss_mod.REACH - 10 and not k.slashing:
         inp.press("attack")

@@ -7,7 +7,7 @@ perspective.  It is still flat 2D: depth is faked with scale and position.
 Each attack has one way out:
     magic orbs        step aside (or slash them)
     slam shockwave    W  jump
-    claw sweep        S  duck
+    flame breath      S  duck
     charge            move to the other side
     dark pillars      (phase 2+) step off the warning circles
     meteors           (phase 3) step off the shadows
@@ -23,7 +23,7 @@ from ..settings import (W, H, CREAM, WHITE, GOLD, RED, DRED, ORANGE, YELLOW, OUT
                         LAVENDER, MPURPLE, PURPLE, GREY)
 from ..player import Player
 from ..gfx import Background, vignette
-from .. import art, hud, font
+from .. import art, hud, font, boss_art
 from .base import Stage
 
 MAX_HP = 16
@@ -37,8 +37,8 @@ STAND_H, DUCK_H = 34, 16   # knight body height in pixels (standing / ducking)
 REACH = 62                 # how far from under the king a slash still lands
 LANE = 120                 # charge lanes: centre +- LANE
 
-ATTACKS = ["orbs", "slam", "claw", "charge", "pillars", "meteor"]
-HINTS = {"slam": "W 점프!", "claw": "S 숙이기!", "charge": "옆으로 피하기!",
+ATTACKS = ["orbs", "slam", "breath", "charge", "pillars", "meteor"]
+HINTS = {"slam": "W 점프!", "breath": "S 숙이기!", "charge": "옆으로 피하기!",
          "pillars": "빨간 원 피하기!", "meteor": "그림자 피하기!", "orbs": "옆으로 피하기!"}
 
 
@@ -90,8 +90,8 @@ class Wave:
         return max(0.0, self.t / self.dur)
 
 
-class Claw:
-    """A sweep at head height from one side of the floor to the other."""
+class Breath:
+    """Blue flame breath sweeping at head height from one side of the floor to the other."""
 
     def __init__(self, d):
         self.d = d                     # +1: right -> left,  -1: left -> right
@@ -203,8 +203,10 @@ class DemonKing:
             return "cast"
         if s in ("charge_prep", "charge", "charge_back"):
             return "crouch"
-        if s in ("slam_up", "slam_down", "claw_prep", "claw"):
+        if s in ("slam_up", "slam_down"):
             return "slam"
+        if s in ("breath_prep", "breath"):
+            return "breath"
         if s == "tired":
             return "tired"
         if s in ("roar", "intro_roar", "dying"):
@@ -227,12 +229,13 @@ class BossStage(Stage):
         self.player = Player(0, 0, audio)   # keeps HP, hits taken and invulnerability
         self.knight = Knight()
         self.boss = DemonKing()
-        self.orbs, self.waves, self.claws = [], [], []
+        self.orbs, self.waves, self.breaths = [], [], []
         self.pillars, self.meteors, self.hearts = [], [], []
         self.dying_t = 0.0
         self.rage = 0.0
         self.hint = None             # [text, timer] shown above the knight
         self.message_top = True      # keep message boxes clear of the knight
+        self.show_title = False      # the big king fills the top of the screen
         self.charge_hit = False
         self.rng = random.Random()
 
@@ -264,7 +267,7 @@ class BossStage(Stage):
     # -- boss brain ----------------------------------------------------------
     def choose_attack(self):
         b = self.boss
-        options = ["orbs", "slam", "claw", "charge"]
+        options = ["orbs", "slam", "breath", "charge"]
         if b.phase >= 2:
             options += ["pillars"]
         if b.phase >= 3:
@@ -294,9 +297,9 @@ class BossStage(Stage):
         elif a == "slam":
             self.start("slam_up")
             b.vy = -420
-        elif a == "claw":
+        elif a == "breath":
             b.side = 1 if self.rng.random() < 0.5 else -1
-            self.start("claw_prep")
+            self.start("breath_prep")
             self.audio.play("warn")
         elif a == "charge":
             b.side = 1 if self.knight.x > W / 2 else -1   # he charges down your side
@@ -400,14 +403,14 @@ class BossStage(Stage):
         elif st == "slam_wait":
             if not self.waves:
                 self.to_tired()
-        elif st == "claw_prep":
+        elif st == "breath_prep":
             b.x += (W / 2 + b.side * 70 - b.x) * min(1, dt * 3)
             if b.t > 0.95 / sm:
-                self.claws.append(Claw(b.side))
-                self.audio.play("slash3")
-                self.start("claw")
-        elif st == "claw":
-            if not self.claws and b.t > 0.3:
+                self.breaths.append(Breath(b.side))
+                self.audio.play("sizzle")
+                self.start("breath")
+        elif st == "breath":
+            if not self.breaths and b.t > 0.3:
                 self.to_tired()
         elif st == "charge_prep":
             b.x += (project(lane, 0)[0] - b.x) * min(1, dt * 3)
@@ -472,11 +475,19 @@ class BossStage(Stage):
         return b.x, project(W / 2, b.z)[1] + b.lift
 
     def boss_scale(self):
-        return BOSS_SCALE * (1 + 1.4 * self.boss.z)
+        return BOSS_SCALE * (1 + 0.7 * self.boss.z)
+
+    def sprite_point(self, px, py):
+        """Screen position of a pixel of the king's sprite."""
+        fx, fy = self.boss_feet()
+        sc = self.boss_scale()
+        return fx + (px - boss_art.CX) * sc, fy - (boss_art.H - py) * sc
 
     def boss_hand(self):
-        x, y = self.boss_feet()
-        return x + 30, y - 100
+        return self.sprite_point(*boss_art.hand_points(self.boss.pose())[1])
+
+    def boss_chest(self):
+        return self.sprite_point(boss_art.CX, boss_art.HEAD_Y + 24)
 
     # -- the knight ------------------------------------------------------------
     def update_knight(self, dt, inp):
@@ -538,7 +549,7 @@ class BossStage(Stage):
         bx, by = self.boss_feet()
         if not b.vulnerable:
             self.audio.play("clank")
-            self.fx.ring(bx, by - 60, LAVENDER, 30, 50, 0.2)
+            self.fx.ring(*self.boss_chest(), LAVENDER, 30, 50, 0.2)
             self.fx.spray(k.x, PLANE - 50, [WHITE, CREAM, LAVENDER], 6, (-60, 60), (-80, 0), 0.3, 200)
             return
         b.hp -= dmg
@@ -546,14 +557,15 @@ class BossStage(Stage):
         self.hitstop = 0.06
         self.shake(3)
         self.audio.play("hit")
-        self.fx.burst(bx, by - 60, [WHITE, CREAM, RED], 12, 130, 0.4)
-        self.add_score(50 * dmg, bx, by - 130)
+        cx, cy = self.boss_chest()
+        self.fx.burst(cx, cy, [WHITE, CREAM, RED], 12, 130, 0.4)
+        self.add_score(50 * dmg, cx, cy - 70)
         if b.hp <= 0:
             b.hp = 0
             self.start("dying")
             self.audio.play("roar")
             self.add_score(5000)
-            for lst in (self.orbs, self.waves, self.claws, self.pillars, self.meteors):
+            for lst in (self.orbs, self.waves, self.breaths, self.pillars, self.meteors):
                 lst.clear()
         elif b.phase == 1 and b.hp <= MAX_HP * 0.65:
             self.phase_up(2)
@@ -572,7 +584,7 @@ class BossStage(Stage):
         else:
             self.show_banner("FINAL PHASE", "하트를 주우세요! 조금만 더!", 2.2)
         bx, by = self.boss_feet()
-        self.fx.ring(bx, by - 60, RED, 4, 90, 0.5)
+        self.fx.ring(*self.boss_chest(), RED, 4, 90, 0.5)
         # a heart drops on the side away from the knight
         self.hearts.append(Heart(KX_MIN + 30 if self.knight.x > W / 2 else KX_MAX - 30))
 
@@ -618,15 +630,15 @@ class BossStage(Stage):
             if wv.z >= 1.2:
                 wv.alive = False
         self.waves = [w for w in self.waves if w.alive]
-        for c in self.claws:
+        for c in self.breaths:
             c.t += dt
             if not c.hit_done and abs(c.x - k.x) < 14:
                 c.hit_done = True
-                if hi > 20:                                          # duck under the claw
+                if hi > 20:                                          # duck under the flames
                     self.hurt_knight(c.x)
             if c.t > c.dur:
                 c.alive = False
-        self.claws = [c for c in self.claws if c.alive]
+        self.breaths = [c for c in self.breaths if c.alive]
         for pl in self.pillars:
             pl.t += dt
             if pl.t >= 0 and pl.t - dt < 0:
@@ -712,8 +724,8 @@ class BossStage(Stage):
         for o in sorted(self.orbs, key=lambda o: o.z):
             self.draw_orb(surf, o)
         self.draw_knight(surf)
-        for c in self.claws:
-            self.draw_claw(surf, c)
+        for c in self.breaths:
+            self.draw_breath(surf, c)
         for m in self.meteors:
             k = min(1.0, m.t / m.fall)
             x, y = project(m.px, 1)
@@ -763,26 +775,35 @@ class BossStage(Stage):
         r = max(2, int(7 * depth_scale(z)))
         sx, sy = project(o.px, z)
         pygame.draw.ellipse(surf, (10, 4, 12), (int(sx) - r, int(sy) - 2, r * 2, 4))
-        pygame.draw.circle(surf, OUTLINE, (int(x), int(y)), r + 1)
-        pygame.draw.circle(surf, MPURPLE, (int(x), int(y)), r)
-        pygame.draw.circle(surf, LAVENDER, (int(x) - r // 3, int(y) - r // 3), max(1, r // 2))
+        flick = int(o.t * 16) % 2
+        pygame.draw.polygon(surf, boss_art.CY3, [(x - r, y), (x + r, y), (x, y - r * 2 - flick * 2)])   # flame tip
+        pygame.draw.circle(surf, boss_art.CY4, (int(x), int(y)), r + 1)
+        pygame.draw.circle(surf, boss_art.CY2, (int(x), int(y)), r)
+        pygame.draw.circle(surf, boss_art.CY1, (int(x) - r // 3, int(y) - r // 3), max(1, r // 2))
 
-    def draw_claw(self, surf, c):
+    def draw_breath(self, surf, c):
+        """A jet of blue spirit fire from the king's mouth to a flame wall at head height."""
         x, y = c.x, PLANE - 28
-        cols = (WHITE, CREAM, LAVENDER, MPURPLE)
-        for i, col in enumerate(cols):                # trailing crescent
-            xx = x + c.d * i * 12
-            pygame.draw.arc(surf, col, (int(xx) - 24, int(y) - 14, 48, 28), math.radians(200), math.radians(340), 3)
-        for dy in (-6, 0, 6):                         # three claw marks
-            pygame.draw.line(surf, RED, (x - c.d * 4, y + dy), (x - c.d * 30, y + dy - 3), 2)
+        mx, my = self.sprite_point(*boss_art.mouth_point("breath"))
+        lay = pygame.Surface((W, H), pygame.SRCALPHA)
+        pygame.draw.polygon(lay, (*boss_art.CY3, 110), [(mx - 4, my), (mx + 4, my), (x + 14, y + 12), (x - 14, y - 12)])
+        pygame.draw.polygon(lay, (*boss_art.CY2, 150), [(mx - 2, my), (mx + 2, my), (x + 6, y + 6), (x - 6, y - 6)])
+        surf.blit(lay, (0, 0))
+        t = int(self.time * 20)
+        for i in range(7):                                         # flame puffs trailing behind
+            px = x + c.d * i * 9 + ((t + i * 3) % 5 - 2)
+            py = y + ((t * 3 + i * 7) % 11 - 5)
+            r = max(2, 9 - i)
+            pygame.draw.circle(surf, boss_art.CY4, (int(px), int(py)), r + 1)
+            pygame.draw.circle(surf, boss_art.CY3 if i > 2 else boss_art.CY2, (int(px), int(py)), r)
+            if i < 3:
+                pygame.draw.circle(surf, boss_art.CY1, (int(px), int(py) - 1), max(1, r - 4))
 
     def draw_boss(self, surf):
         b = self.boss
         if b.state == "dying" and int(self.dying_t * 14) % 2 == 0:
             return
-        img = art.demon_king_frame(b.pose(), b.anim, YELLOW if b.vulnerable else RED)
-        if b.state in ("claw_prep", "claw") and b.side < 0:
-            img = art.flipped(img)
+        img = boss_art.frame(b.pose(), b.anim, YELLOW if b.vulnerable else RED)
         if b.flash > 0:
             img = art.tinted(img, WHITE)
         sc = self.boss_scale()
@@ -799,7 +820,7 @@ class BossStage(Stage):
                 surf.blit(ghost, (x, y - i * 10))
         if not b.vulnerable and b.state not in ("dying", "intro", "slam_up", "slam_down"):
             k = int(self.time * 10) % 2
-            r = pygame.Rect(0, 0, int(w * 0.8), int(h * 0.8))
+            r = pygame.Rect(0, 0, int(w * 0.5), int(h * 0.8))
             r.midbottom = (int(fx), int(fy))
             aura = pygame.Surface(r.size, pygame.SRCALPHA)
             pygame.draw.ellipse(aura, (120, 90, 200, 40 + k * 20), aura.get_rect())
@@ -807,7 +828,8 @@ class BossStage(Stage):
             surf.blit(aura, r.topleft)
         surf.blit(img, (x, y))
         if b.vulnerable and int(self.time * 6) % 2 == 0:
-            font.draw(surf, "!", int(fx), y + 6, GOLD, 2, OUTLINE, align="center")
+            font.draw(surf, "!", int(fx), int(self.sprite_point(0, boss_art.HEAD_Y - 14)[1]), GOLD, 2, OUTLINE,
+                      align="center")
 
     def draw_knight(self, surf):
         k = self.knight
