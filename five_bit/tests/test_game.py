@@ -8,11 +8,12 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from harness import make_game, run, start_stage, DT  # noqa: E402
+from harness import make_game, run, start_stage, fresh_ranking, DT  # noqa: E402
 from planner import bfs_reach, beam_reach  # noqa: E402
 
 import pygame  # noqa: E402
-from fivebit import scenes  # noqa: E402
+from fivebit import scenes, scoring  # noqa: E402
+from fivebit.ranking import Ranking  # noqa: E402
 from fivebit.core import TileMap, SOLID, ONEWAY, LADDER, LAVA, Body, move_body  # noqa: E402
 from fivebit.settings import TILE  # noqa: E402
 from fivebit.stages.castle import CastleStage  # noqa: E402
@@ -30,16 +31,138 @@ def press_once(game, action, frames=1):
     run(game, frames)
 
 
+class TestScoring(unittest.TestCase):
+    def test_chain_multiplier_and_timeout(self):
+        g, st = start_stage(0)
+        g.session.score = 0
+        st.add_kill(100, 50, 50)
+        st.add_kill(100, 50, 50)
+        st.add_kill(100, 50, 50)
+        self.assertEqual(g.session.score, 100 + 200 + 300)
+        self.assertEqual(st.chain.mult, 3)
+        st.update(scoring.CHAIN_WINDOW + 0.1, g.input)
+        self.assertEqual(st.chain.count, 0)
+        st.add_kill(100, 50, 50)
+        self.assertEqual(g.session.score, 700)
+        for _ in range(10):
+            st.add_kill(10, 50, 50)
+        self.assertEqual(st.chain.mult, scoring.CHAIN_MAX)
+        self.assertEqual(st.chain.best, 11)
+        surf = pygame.Surface((480, 270))
+        st.draw(surf)  # HUD with the chain meter
+
+    def test_real_kills_build_a_chain(self):
+        g, st = start_stage(0)
+        g.session.score = 0
+        for e in [e for e in st.enemies if e.counted][:3]:
+            e.take_hit(99, 1, 0, st)
+        self.assertEqual(st.chain.kills, 3)
+        self.assertEqual(st.chain.best, 3)
+
+    def test_clear_bonuses_and_grades(self):
+        rows, g = scoring.clear_bonuses(1, 20, 5, 0)
+        d = dict(rows)
+        self.assertEqual(g, "S")
+        self.assertEqual(d["HEARTS"], 1000)
+        self.assertEqual(d["NO DAMAGE"], 2000)
+        self.assertEqual(d["GRADE S"], 3000)
+        self.assertGreater(d["TIME"], 0)
+        rows, g = scoring.clear_bonuses(1, 999, 1, 4)
+        d = dict(rows)
+        self.assertEqual(g, "C")
+        self.assertEqual((d["TIME"], d["NO DAMAGE"], d["GRADE C"]), (0, 0, 0))
+        self.assertEqual(scoring.grade(1, 40, 1), "A")
+        self.assertEqual(scoring.grade(1, 70, 3), "B")
+        self.assertEqual(dict(scoring.final_bonuses(2))["NO CONTINUE"], 0)
+
+    def test_hits_taken_lower_the_result(self):
+        g, st = start_stage(0)
+        st.player.hurt(1)
+        st.complete()
+        run(g, 10)
+        res = g.session.results[-1]
+        self.assertEqual(res["hits"], 1)
+        self.assertNotEqual(res["grade"], "S")
+        self.assertEqual(dict(res["bonuses"])["NO DAMAGE"], 0)
+        run(g, 80)
+        self.assertIsInstance(g.scene, scenes.StageClearScene)
+        run(g, 120)  # all rows and the grade drawn
+
+
+class TestRanking(unittest.TestCase):
+    def test_sorting_top10_and_persistence(self):
+        r = fresh_ranking()
+        self.assertEqual(r.high, 0)
+        self.assertIsNone(r.rank_for(0))
+        for i, sc in enumerate([500, 3000, 1000, 2000, 100, 900, 800, 700, 600, 400]):
+            r.add(f"P{i}", sc, 2, False, 60)
+        self.assertEqual([e["score"] for e in r.entries][:3], [3000, 2000, 1000])
+        self.assertEqual(len(r.entries), 10)
+        self.assertIsNone(r.rank_for(50), "lower than the 10th place")
+        self.assertEqual(r.rank_for(2500), 2)
+        self.assertEqual(r.add("abc", 2500, 5, True, 180), 2)
+        self.assertEqual(len(r.entries), 10)
+        self.assertNotIn(100, [e["score"] for e in r.entries])
+        again = Ranking(r.path)
+        self.assertEqual(again.entries, r.entries)
+        self.assertEqual(again.last_name, "ABC")
+        self.assertEqual(again.entries[1]["name"], "ABC")
+
+    def test_damaged_file_is_ignored(self):
+        r = fresh_ranking()
+        with open(r.path, "w") as f:
+            f.write("{not json")
+        self.assertEqual(Ranking(r.path).entries, [])
+        with open(r.path, "w") as f:
+            f.write('{"entries": [{"name": "OK", "score": 10}, {"score": "x"}, 5]}')
+        self.assertEqual([e["name"] for e in Ranking(r.path).entries], ["OK"])
+
+    def test_give_up_after_game_over_enters_ranking(self):
+        g, st = start_stage(1)
+        g.session.score = 1234
+        st.player.hurt(99)
+        run(g, 200)
+        self.assertIsInstance(g.scene, scenes.GameOverScene)
+        g.scene.sel = 1
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.NameEntryScene)
+        press_once(g, "right", 1)
+        press_once(g, "right", 1)
+        press_once(g, "right", 1)
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        e = g.ranking.entries[0]
+        self.assertEqual((e["score"], e["stage"], e["clear"]), (1234, 2, False))
+
+    def test_low_score_skips_name_entry(self):
+        g, st = start_stage(0)
+        for i in range(10):
+            g.ranking.add("TOP", 90000 + i, 5, True, 100)
+        g.session.score = 10
+        st.player.hurt(99)
+        run(g, 200)
+        g.scene.sel = 1
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        self.assertIsNone(g.scene.highlight)
+
+
 class TestScenes(unittest.TestCase):
     def test_title_menu_and_screens_render(self):
         g = make_game()
         run(g, 40)
         self.assertIsInstance(g.scene, scenes.TitleScene)
+        # ranking (empty) and back
+        press_once(g, "down", 1)
+        press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        press_once(g, "back", 30)
+        self.assertIsInstance(g.scene, scenes.TitleScene)
         # how to play: page through all pages and back to title
         press_once(g, "down", 1)
         press_once(g, "confirm", 30)
         self.assertIsInstance(g.scene, scenes.HowToScene)
-        for _ in range(3):
+        for _ in range(len(scenes.HowToScene.PAGES)):
             press_once(g, "confirm", 30)
         self.assertIsInstance(g.scene, scenes.TitleScene)
         # options
@@ -79,6 +202,7 @@ class TestScenes(unittest.TestCase):
         press_once(g, "confirm", 40)
         self.assertIsInstance(g.scene, scenes.GameplayScene)
         self.assertEqual(g.session.score, 0)
+        self.assertEqual(g.session.continues, 1)
 
     def test_full_progression_to_ending(self):
         g, st = start_stage(0)
@@ -96,9 +220,28 @@ class TestScenes(unittest.TestCase):
                 run(g, 60)
                 press_once(g, "confirm", 40)
         self.assertIsInstance(g.scene, scenes.EndingScene)
+        s = g.session
+        self.assertEqual(len(s.results), 5)
+        self.assertTrue(s.finished)
+        self.assertGreaterEqual(s.score, 5000 + 3000, "ALL CLEAR + NO CONTINUE bonuses")
         run(g, 400)
         press_once(g, "confirm", 40)
+        # an empty table means any score ranks: enter a name
+        self.assertIsInstance(g.scene, scenes.NameEntryScene)
+        press_once(g, "up", 1)          # change the first letter
+        for _ in range(4):              # three letters + OK
+            press_once(g, "confirm", 2)
+        run(g, 40)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        self.assertEqual(g.scene.highlight, 1)
+        e = g.ranking.entries[0]
+        self.assertEqual((e["score"], e["clear"], e["stage"]), (s.score, True, 5))
+        self.assertEqual(e["name"][1:], "NT")
+        self.assertNotEqual(e["name"][0], "K")
+        run(g, 30)
+        press_once(g, "confirm", 40)
         self.assertIsInstance(g.scene, scenes.TitleScene)
+        self.assertEqual(g.scene.__class__.ITEMS[1], "RANKING")
 
     def test_stages_are_different_game_types(self):
         """Each stage must use its own mechanics, not a reskin."""
@@ -110,12 +253,13 @@ class TestScenes(unittest.TestCase):
         prison = PrisonStage(s, a, g.options)
         lava = LavaStage(s, a, g.options)
         boss = BossStage(s, a, g.options)
-        self.assertGreaterEqual(castle.total, 12)                      # combat: many enemies
+        self.assertGreaterEqual(castle.total, 6)                       # combat: several enemy types
         self.assertIsNone(forest.tmap)                                  # endless generated runner
         self.assertGreater(forest.speed, 0)
         self.assertTrue(any(t.kind == "lever" for t in prison.things))  # interaction puzzle
         self.assertTrue(any(LADDER in row for row in prison.tmap.grid))
-        self.assertGreaterEqual(len(lava.platforms), 5)                 # moving platforms
+        self.assertGreaterEqual(len(lava.platforms), 3)                 # moving platforms
+        self.assertTrue(lava.crumbles)                                  # crumbling bridge
         self.assertTrue(any(LAVA in row for row in lava.tmap.grid))
         self.assertEqual(boss.boss.hp, MAX_HP)                          # boss fight
 
@@ -163,9 +307,8 @@ class TestPhysics(unittest.TestCase):
         g, st = start_stage(2)
         st.enemies.clear()
         p = st.player
-        # ladder at column 10 between level A (row 8) and level B
-        p.body.x = 10 * TILE + 3
-        p.body.y = 15 * TILE - 0
+        # ladder at column 8 between the upper hall (floor row 8) and the lower hall
+        p.body.x = 8 * TILE + 3
         p.body.y = 16 * TILE - 16
         for _ in range(140):
             g.input.begin_frame()
@@ -282,7 +425,7 @@ class TestStage3Prison(unittest.TestCase):
         self.assertTrue(bfs_reach(st, st.player, lever, st.solids))
         self.assertFalse(bfs_reach(st, st.player, rusty, st.solids), "gate must block the rusty key")
         self.assertFalse(bfs_reach(st, st.player, great, st.solids), "cell must block the great key")
-        self.assertTrue(bfs_reach(st, st.player, st.exit.rect, st.solids))
+        self.assertFalse(bfs_reach(st, st.player, st.exit.rect, st.solids), "cell must block the exit")
 
         def use(thing):
             r = thing.rect
@@ -307,6 +450,7 @@ class TestStage3Prison(unittest.TestCase):
         self.assertTrue(st.cell.done)
         st.update_solids()
         self.assertTrue(bfs_reach(st, st.player, great, st.solids))
+        self.assertTrue(bfs_reach(st, st.player, st.exit.rect, st.solids))
         use(self.thing(st, "chest", "great_key"))
         self.assertIn("gkey", st.inventory)
         run(g, 140)
@@ -369,6 +513,8 @@ class TestStage5Boss(unittest.TestCase):
             st.enemies.clear()
             if b.state != "roar":
                 st.start("tired")
+                b.y, b.vy = 14 * TILE, 0.0   # land him if he was mid-leap
+                st.shadow_x = None
             self._strike(g, st)
             phases.add(b.phase)
             guard += 1

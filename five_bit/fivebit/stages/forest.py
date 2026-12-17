@@ -16,7 +16,7 @@ from .. import art, hud, font
 from .base import Stage
 
 GROUND = 214
-GOAL = 9200
+GOAL = 5600
 START_SPEED = 150.0
 MAX_SPEED = 300.0
 
@@ -210,7 +210,7 @@ class ForestStage(Stage):
         self.bg.update(dt)
         # speed curve: gradually faster, with announced speed-ups
         if not self.finished:
-            target = min(MAX_SPEED, START_SPEED + self.time * 3.6)
+            target = min(MAX_SPEED, START_SPEED + self.time * 5.5)
             self.speed += (target - self.speed) * min(1, dt * 2)
             lvl = int((self.speed - START_SPEED) / 38)
             if lvl > self.speed_level:
@@ -266,7 +266,7 @@ class ForestStage(Stage):
                 o.alive = False
                 self.audio.play("kill")
                 self.fx.burst(r.centerx, r.centery, [WHITE, LAVENDER, PURPLE], 14, 110, 0.5)
-                self.add_score(150, r.centerx, r.y - 8)
+                self.add_kill(150, r.centerx, r.y - 8)
                 self.hitstop = 0.04
                 continue
             if not o.used and hb.colliderect(r):

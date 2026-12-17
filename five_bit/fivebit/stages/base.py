@@ -5,7 +5,7 @@ import pygame
 from ..settings import W, H, CREAM, WHITE, LAVENDER, OUTLINE, RED
 from ..core import FX, Camera
 from ..enemies import Pickup
-from .. import hud, font
+from .. import hud, font, scoring
 
 
 class Stage:
@@ -35,12 +35,20 @@ class Stage:
         self.message = None  # (lines, title, timer)
         self.flash = 0.0
         self.started = False  # set by the scene when the intro card ends
+        self.chain = scoring.Chain()
 
     # -- helpers -------------------------------------------------------------
     def add_score(self, n, x=None, y=None):
         self.session.score += n
         if x is not None:
             self.fx.text(x, y, f"+{n}", CREAM)
+
+    def add_kill(self, base, x, y):
+        """Score a monster kill; quick successive kills raise the CHAIN multiplier."""
+        mult = self.chain.kill()
+        self.add_score(base * mult, x, y)
+        if mult > 1:
+            self.fx.text(x, y - 10, f"CHAIN x{mult}", (244, 224, 150), 0.9)
 
     def on_enemy_killed(self, enemy):
         if random.random() < 0.22 and self.player.hp < self.player.max_hp:
@@ -140,6 +148,7 @@ class Stage:
             self.hitstop -= dt
             return
         self.time += dt
+        self.chain.update(dt)
         self.step(dt, inp)
 
     def step(self, dt, inp):
@@ -164,6 +173,8 @@ class Stage:
     def draw_hud(self, surf):
         hud.hearts(surf, self.player.hp, self.player.max_hp)
         hud.score(surf, self.session.score)
+        if self.chain.count >= 2:
+            hud.chain(surf, self.chain.mult, self.chain.timer / scoring.CHAIN_WINDOW)
         font.draw(surf, f"STAGE {self.number}", W // 2, 6, LAVENDER, 1, OUTLINE, align="center")
         font.draw(surf, self.name, W // 2, 15, WHITE, 1, OUTLINE, align="center")
         self.draw_hud_extra(surf)

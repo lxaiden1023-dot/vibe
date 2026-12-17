@@ -17,49 +17,35 @@ LEGEND = {"#": SOLID, "-": ONEWAY, "^": SPIKE}
 
 
 def build_map():
-    g = Grid(116, 17)
-    g.rect(0, 0, 115, 0)            # ceiling
-    g.rect(0, 14, 115, 16)          # floor
+    g = Grid(54, 17)
+    g.rect(0, 0, 53, 0)             # ceiling
+    g.rect(0, 14, 53, 16)           # floor
     g.rect(0, 0, 0, 16)
-    g.rect(115, 0, 115, 16)
+    g.rect(53, 0, 53, 16)
     # broken ceiling arches
-    for x in range(6, 112, 14):
+    for x in range(6, 50, 14):
         g.rect(x, 1, x + 3, 1)
-    # section 2: floating ledges
-    g.hline(18, 22, 11)
-    g.hline(25, 29, 8)
-    g.rect(31, 11, 34, 13)
+    # floating ledge and a stone block
+    g.hline(14, 18, 11)
+    g.rect(20, 11, 22, 13)
     # spike pit with a ledge over it
-    g.clear(38, 14, 45, 15)
-    g.hline(38, 45, 15, "^")
-    g.hline(40, 43, 11)
+    g.clear(26, 14, 31, 15)
+    g.hline(26, 31, 15, "^")
+    g.hline(27, 30, 11)
     # raised block where a cultist waits
-    g.rect(47, 11, 53, 13)
-    # big hall: hanging pillar + ledges
-    g.rect(64, 1, 65, 8)
-    g.hline(57, 61, 11)
-    g.hline(68, 72, 11)
-    g.hline(61, 68, 8)
-    # stairs up to a terrace
-    g.rect(78, 13, 79, 13)
-    g.rect(80, 12, 81, 13)
-    g.rect(82, 11, 83, 13)
-    g.rect(84, 10, 92, 13)
-    # final hall with balcony
-    g.hline(100, 106, 11)
-    g.hline(108, 112, 8)
+    g.rect(34, 11, 38, 13)
+    # final hall ledge
+    g.hline(44, 49, 11)
     # spawns
     spawns = [
         ("P", 3, 13),
-        ("s", 13, 13), ("g", 24, 13), ("b", 27, 1), ("g", 35, 13),
-        ("c", 50, 10), ("s", 58, 13), ("g", 67, 13), ("b", 71, 2), ("s", 70, 10),
-        ("c", 89, 9), ("g", 98, 13), ("g", 107, 13), ("c", 103, 10), ("b", 96, 2),
-        ("s", 110, 7),
+        ("s", 11, 13), ("g", 17, 13), ("b", 24, 2), ("c", 36, 10),
+        ("g", 42, 13), ("b", 47, 2), ("s", 47, 10),
     ]
     for ch, x, y in spawns:
         g.put(x, y, ch)
     # candles (decor)
-    for x in (5, 16, 36, 56, 75, 94, 113):
+    for x in (5, 13, 24, 33, 41, 51):
         g.put(x, 13, "k")
     return g.rows()
 

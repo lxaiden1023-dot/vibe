@@ -39,6 +39,7 @@ class Player:
         self.anim = 0.0
         self.climbing = False
         self.dead = False
+        self.hits_taken = 0
         self.locked = False
         self.flash = 0.0
         self.landed = False
@@ -102,6 +103,7 @@ class Player:
         if self.invuln > 0 or self.dead:
             return False
         self.hp -= dmg
+        self.hits_taken += 1
         self.invuln = INVULN_TIME
         self.hurt_t = 0.22
         self.flash = 0.12
