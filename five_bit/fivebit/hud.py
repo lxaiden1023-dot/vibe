@@ -49,9 +49,9 @@ def objective(surf, text, x=8, y=27, color=GOLD):
     font.draw(surf, text, x, y, color, 1, OUTLINE)
 
 
-def message_box(surf, lines, title=None):
+def message_box(surf, lines, title=None, top=False):
     h = 16 + len(lines) * 12 + (12 if title else 0)
-    r = pygame.Rect(40, H - h - 12, W - 80, h)
+    r = pygame.Rect(40, 40 if top else H - h - 12, W - 80, h)
     frame(surf, r)
     y = r.y + 7
     if title:

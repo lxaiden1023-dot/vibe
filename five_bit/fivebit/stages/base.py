@@ -184,7 +184,7 @@ class Stage:
                 hud.big_banner(surf, txt, sub, 92)
         if self.message:
             lines, title, t = self.message
-            hud.message_box(surf, lines, title)
+            hud.message_box(surf, lines, title, getattr(self, "message_top", False))
 
     def draw_hud_extra(self, surf):
         pass

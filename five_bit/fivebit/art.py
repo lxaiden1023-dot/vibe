@@ -106,6 +106,53 @@ def knight_frame(legs="idle", bob=0, blink=False):
     return _knight_cache[key]
 
 
+# back view (boss duel): the same knight seen from behind
+HEAD_BACK = [
+    "..KKKKKKK..",
+    ".KWWWWWWWK.",
+    "KWWWWWWWWWK",
+    "KWWWWWWWWWK",
+    "KwWWWWWWWwK",
+    "KwwWWWWWwwK",
+    ".KwwwwwwwK.",
+    "..KKKKKKK..",
+]
+BODY_BACK = [
+    "..KwWwK..",
+    ".KWWWWWK.",
+    "KwWWgWWwK",
+    ".KWWgWWK.",
+    ".KgKKKgK.",
+]
+LEGS_BACK = {
+    "idle": [".KWK.KWK.", ".KWK.KWK.", ".KWK.KWK.", ".KKK.KKK."],
+    "walk1": [".KWK.KWK.", ".KWK.KWK.", ".KWK.KKK.", ".KKK....."],
+    "walk2": [".KWK.KWK.", ".KWK.KWK.", ".KKK.KWK.", ".....KKK."],
+    "jump": [".KWK.KWK.", "KWWK.KWWK", "KKKK.KKKK", "........."],
+    "duck": ["KWWK.KWWK", "KKKK.KKKK"],
+}
+
+
+def knight_back_frame(pose="idle", blink=False):
+    """Back view of the skull knight, 13x18; returns (surface, right_hand_xy)."""
+    key = ("back", pose)
+    if key in _knight_cache:
+        return _knight_cache[key]
+    s = pygame.Surface((13, 18), pygame.SRCALPHA)
+    if pose == "duck":
+        stamp(s, LEGS_BACK["duck"], 2, 16)
+        stamp(s, BODY_BACK[:4], 2, 12)
+        stamp(s, HEAD_BACK, 1, 5)
+        hand = (11, 14)
+    else:
+        stamp(s, LEGS_BACK[pose], 2, 14)
+        stamp(s, BODY_BACK, 2, 9)
+        stamp(s, HEAD_BACK, 1, 1)
+        hand = (11, 11)
+    _knight_cache[key] = (s, hand)
+    return _knight_cache[key]
+
+
 SLIDE_MAP = [
     "....................",
     "..KKKKKKK...........",
