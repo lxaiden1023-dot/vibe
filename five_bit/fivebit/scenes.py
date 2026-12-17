@@ -5,7 +5,8 @@ import pygame
 
 from .settings import (W, H, BLACK, NIGHT, PURPLE, LAVENDER, CREAM, GOLD, WHITE, GREY, OUTLINE,
                        RED, DRED)
-from . import font, art, hud, gfx, scoring
+from . import font, art, hud, gfx, scoring, textfont
+from .ranking import clean_name
 from .stages import STAGES
 from .player import Player
 
@@ -199,7 +200,7 @@ class HowToScene(Scene):
             ("NO DAMAGE", "+2000 IF YOU ARE NEVER HIT"),
             ("GRADE", "S +3000  A +1500  B +500  C 0"),
             ("ALL CLEAR", "+5000, AND +3000 MORE WITH NO CONTINUE"),
-            ("RANKING", "TOP 10 SCORES ARE SAVED WITH YOUR NAME"),
+            ("RANKING", "TOP 10 SAVED - TYPE ANY NAME, KOREAN OK"),
         ]),
     ]
 
@@ -622,79 +623,112 @@ class EndingScene(Scene):
 
 
 # ---------------------------------------------------------------------------
-NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?"
-
-
 class NameEntryScene(Scene):
-    """Three-letter arcade name entry for a score that made the top 10."""
+    """Type a name with the keyboard (Korean IME included) for a top-10 score."""
+
+    BOX = pygame.Rect(110, 108, W - 220, 22)
 
     def __init__(self, game):
         super().__init__(game)
         s = game.session
         self.score = s.score
         self.rank = game.ranking.rank_for(s.score)
-        name = game.ranking.last_name
-        self.letters = [NAME_CHARS.index(c) if c in NAME_CHARS else 0 for c in name.ljust(3, "A")[:3]]
-        self.cursor = 0
+        self.name = game.ranking.last_name
+        self.composition = ""
+        self.warn = 0.0
         self.stars_surf, _ = gfx.starfield(W, H, 60, 31)
+        self.text_on = False
         game.audio.music("title")
 
-    @property
-    def name(self):
-        return "".join(NAME_CHARS[i] for i in self.letters)
+    def start_text(self):
+        if self.text_on:
+            return
+        self.text_on = True
+        try:
+            pygame.key.start_text_input()
+            win = pygame.display.get_surface()
+            sx = win.get_width() / W if win else 2
+            sy = win.get_height() / H if win else 2
+            r = self.BOX
+            pygame.key.set_text_input_rect(pygame.Rect(int(r.x * sx), int(r.bottom * sy), int(r.w * sx), 20))
+        except pygame.error:
+            pass
+
+    def stop_text(self):
+        if self.text_on:
+            self.text_on = False
+            try:
+                pygame.key.stop_text_input()
+            except pygame.error:
+                pass
 
     def update(self, dt, inp):
         super().update(dt, inp)
-        n = len(NAME_CHARS)
-        if inp.hit("up"):
-            self.letters[self.cursor] = (self.letters[self.cursor] + 1) % n
+        self.start_text()
+        self.warn = max(0.0, self.warn - dt)
+        for chunk in inp.text:
+            add = "".join(ch for ch in chunk if ch.isprintable())
+            if add:
+                self.name += add
+                self.game.audio.play("move")
+        self.composition = inp.composition
+        if inp.key_hit(pygame.K_BACKSPACE) and self.name:
+            self.name = self.name[:-1]
             self.game.audio.play("move")
-        if inp.hit("down"):
-            self.letters[self.cursor] = (self.letters[self.cursor] - 1) % n
-            self.game.audio.play("move")
-        if inp.hit("left") or inp.hit("back"):
-            self.cursor = max(0, self.cursor - 1)
-            self.game.audio.play("move")
-        if inp.hit("right"):
-            self.cursor = min(3, self.cursor + 1)
-            self.game.audio.play("move")
-        if self.t > 0.4 and (inp.hit("confirm") or inp.hit("attack")):
-            self.game.audio.play("select")
-            if self.cursor < 3:
-                self.cursor += 1
-            else:
+        if inp.key_hit(pygame.K_DELETE):
+            self.name = ""
+        if self.t > 0.4 and (inp.key_hit(pygame.K_RETURN) or inp.key_hit(pygame.K_KP_ENTER)):
+            if clean_name(self.name):
+                self.game.audio.play("select")
                 self.submit()
+            else:
+                self.warn = 1.2
+                self.game.audio.play("hurt")
 
     def submit(self):
+        self.stop_text()
         s = self.game.session
         stage = len(STAGES) if s.finished else s.stage_index + 1
-        rank = self.game.ranking.add(self.name, self.score, stage, s.finished, s.total_time)
+        rank = self.game.ranking.add(clean_name(self.name), self.score, stage, s.finished, s.total_time)
         self.game.switch(RankingScene(self.game, rank))
 
     def draw(self, surf):
         surf.fill((8, 6, 14))
         surf.blit(self.stars_surf, (0, 0))
-        r = pygame.Rect(90, 30, W - 180, 196)
+        r = pygame.Rect(70, 30, W - 140, 196)
         hud.frame(surf, r, (10, 8, 18, 240))
         font.draw(surf, "NEW HIGH SCORE!", W // 2, r.y + 12, GOLD, 2, (92, 72, 136), align="center")
         font.draw(surf, f"RANK {self.rank}    SCORE {self.score:06d}", W // 2, r.y + 36, CREAM, 1, align="center")
-        font.draw(surf, "ENTER YOUR NAME", W // 2, r.y + 54, LAVENDER, 1, align="center")
-        x0 = W // 2 - 66
-        for i in range(3):
-            x = x0 + i * 38
-            sel = i == self.cursor
-            col = MENU_SEL if sel else WHITE
-            font.draw(surf, NAME_CHARS[self.letters[i]], x + 12, r.y + 76, col, 4, OUTLINE, align="center")
-            surf.fill(col if (not sel or int(self.t * 4) % 2 == 0) else (60, 50, 80), (x, r.y + 110, 24, 2))
-            if sel:
-                pygame.draw.polygon(surf, col, [(x + 12, r.y + 66), (x + 7, r.y + 71), (x + 17, r.y + 71)])
-                pygame.draw.polygon(surf, col, [(x + 12, r.y + 120), (x + 7, r.y + 115), (x + 17, r.y + 115)])
-        ok = self.cursor == 3
-        font.draw(surf, "OK", x0 + 3 * 38 + 12, r.y + 84, MENU_SEL if ok else GREY, 2, OUTLINE, align="center")
-        if ok:
-            surf.fill(MENU_SEL, (x0 + 3 * 38 + 2, r.y + 110, 20, 2))
-        font.draw(surf, "W/S: LETTER   A/D: MOVE   SPACE: NEXT / OK", W // 2, r.bottom - 34, GREY, 1, align="center")
-        font.draw(surf, "ESC: BACK", W // 2, r.bottom - 22, GREY, 1, align="center")
+        textfont.draw(surf, "이름을 입력하세요  ENTER YOUR NAME", W // 2, r.y + 58, LAVENDER, align="center")
+        # text box: typed name + IME composition (underlined) + caret; long names scroll left
+        box = self.BOX
+        pygame.draw.rect(surf, (20, 16, 32), box)
+        pygame.draw.rect(surf, MENU_SEL if self.warn <= 0 else RED, box, 1)
+        name_img = textfont.render(self.name, WHITE) if self.name else None
+        comp_img = textfont.render(self.composition, MENU_SEL) if self.composition else None
+        nw = name_img.get_width() if name_img else 0
+        cw = comp_img.get_width() if comp_img else 0
+        inner = pygame.Rect(box.x + 5, box.y + 4, box.w - 10, box.h - 6)
+        scroll = max(0, nw + cw + 3 - inner.w)
+        clip = surf.get_clip()
+        surf.set_clip(inner)
+        x = inner.x - scroll
+        if name_img:
+            surf.blit(name_img, (x, inner.y))
+        if comp_img:
+            surf.blit(comp_img, (x + nw, inner.y))
+            surf.fill(MENU_SEL, (x + nw, inner.y + 12, cw, 1))
+        if int(self.t * 2.5) % 2 == 0:
+            surf.fill(MENU_SEL, (x + nw + cw + 1, inner.y, 1, 11))
+        surf.set_clip(clip)
+        if scroll:
+            surf.fill(GREY, (box.x + 2, box.y + 4, 1, box.h - 8))
+        textfont.draw(surf, f"{len(self.name)}자", box.right, box.bottom + 5, GREY, align="right")
+        if self.warn > 0:
+            textfont.draw(surf, "이름을 한 글자 이상 입력하세요", W // 2, box.bottom + 18, RED, align="center")
+        textfont.draw(surf, "한글 / 영문 / 숫자 입력 가능 (한/영 키로 전환)", W // 2, r.bottom - 40, GREY, align="center")
+        textfont.draw(surf, "ENTER 확인   BACKSPACE 지우기   DELETE 전체 지우기", W // 2, r.bottom - 26, GREY,
+                      align="center")
 
 
 class RankingScene(Scene):
@@ -727,8 +761,9 @@ class RankingScene(Scene):
         r = pygame.Rect(40, 12, W - 80, H - 30)
         hud.frame(surf, r, (10, 8, 18, 240))
         font.draw(surf, "RANKING", W // 2, r.y + 10, CREAM, 2, (92, 72, 136), align="center")
-        cols = [(r.x + 18, "RANK", "left"), (r.x + 64, "NAME", "left"), (r.x + 160, "SCORE", "right"),
-                (r.x + 216, "STAGE", "right"), (r.x + 260, "TIME", "right"), (r.right - 16, "DATE", "right")]
+        cols = [(r.x + 14, "RANK", "left"), (r.x + 48, "NAME", "left"), (r.x + 218, "SCORE", "right"),
+                (r.x + 264, "STAGE", "right"), (r.x + 304, "TIME", "right"), (r.right - 14, "DATE", "right")]
+        name_w = cols[2][0] - 44 - cols[1][0]
         y = r.y + 34
         for x, label, al in cols:
             font.draw(surf, label, x, y, LAVENDER, 1, align=al)
@@ -745,11 +780,14 @@ class RankingScene(Scene):
                 col = MENU_SEL
             else:
                 col = GOLD if i == 0 else (WHITE if i < 3 else (200, 192, 220))
-            vals = [f"{i + 1:>2}", e["name"], f"{e['score']:06d}",
+            vals = [f"{i + 1:>2}", None, f"{e['score']:06d}",
                     "CLEAR" if e["clear"] else f"{e['stage']}/5", fmt_time(e["time"]), e["date"][2:]]
             for (x, _, al), v in zip(cols, vals):
-                font.draw(surf, v, x, y, col, 1, align=al)
+                if v is not None:
+                    font.draw(surf, v, x, y, col, 1, align=al)
+            # names: any script and length; long ones scroll inside the column
+            textfont.draw_clipped(surf, e["name"], cols[1][0], y, name_w, col, t=self.t + i * 0.7)
             if i == 0:
-                surf.blit(art.sprite("skull"), (r.x + 34, y - 1))
+                surf.blit(art.sprite("skull"), (r.x + 30, y - 1))
         if self.t > 0.4 and int(self.t * 2) % 2 == 0:
             font.draw(surf, "PRESS SPACE", W // 2, r.bottom - 12, CREAM, 1, OUTLINE, align="center")

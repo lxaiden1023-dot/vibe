@@ -23,6 +23,19 @@ from fivebit.stages.lava import LavaStage  # noqa: E402
 from fivebit.stages.boss import BossStage, MAX_HP  # noqa: E402
 
 
+def type_keys(game, text=None, compose=None, key=None, frames=1):
+    """One frame of keyboard typing: committed text, IME composition and/or a raw key."""
+    game.input.begin_frame()
+    if text is not None:              # SDL order: TEXTINPUT (commit), then TEXTEDITING
+        game.input.type_text(text)
+    if compose is not None:
+        game.input.compose(compose)
+    if key is not None:
+        game.input.key(key)
+    game.step(DT)
+    run(game, frames)
+
+
 def press_once(game, action, frames=1):
     game.input.begin_frame()
     game.input.press(action)
@@ -105,8 +118,8 @@ class TestRanking(unittest.TestCase):
         self.assertNotIn(100, [e["score"] for e in r.entries])
         again = Ranking(r.path)
         self.assertEqual(again.entries, r.entries)
-        self.assertEqual(again.last_name, "ABC")
-        self.assertEqual(again.entries[1]["name"], "ABC")
+        self.assertEqual(again.last_name, "abc")
+        self.assertEqual(again.entries[1]["name"], "abc")
 
     def test_damaged_file_is_ignored(self):
         r = fresh_ranking()
@@ -126,13 +139,56 @@ class TestRanking(unittest.TestCase):
         g.scene.sel = 1
         press_once(g, "confirm", 40)
         self.assertIsInstance(g.scene, scenes.NameEntryScene)
-        press_once(g, "right", 1)
-        press_once(g, "right", 1)
-        press_once(g, "right", 1)
-        press_once(g, "confirm", 40)
+        self.assertEqual(g.scene.name, "KNIGHT", "starts with the default / last name")
+        type_keys(g, key=pygame.K_BACKSPACE)
+        self.assertEqual(g.scene.name, "KNIGH")
+        run(g, 30)
+        # SPACE and E type text here; they must not submit the name
+        type_keys(g, text=" ", key=pygame.K_SPACE)
+        type_keys(g, text="e", key=pygame.K_e)
+        self.assertIsInstance(g.scene, scenes.NameEntryScene)
+        type_keys(g, key=pygame.K_RETURN, frames=40)
         self.assertIsInstance(g.scene, scenes.RankingScene)
         e = g.ranking.entries[0]
-        self.assertEqual((e["score"], e["stage"], e["clear"]), (1234, 2, False))
+        self.assertEqual((e["name"], e["score"], e["stage"], e["clear"]), ("KNIGH e", 1234, 2, False))
+
+    def test_empty_name_is_refused_and_long_names_have_no_limit(self):
+        g, st = start_stage(0)
+        g.session.score = 777
+        st.player.hurt(99)
+        run(g, 200)
+        g.scene.sel = 1
+        press_once(g, "confirm", 40)
+        type_keys(g, key=pygame.K_DELETE)
+        run(g, 30)
+        type_keys(g, text="   ")
+        type_keys(g, key=pygame.K_RETURN, frames=5)
+        self.assertIsInstance(g.scene, scenes.NameEntryScene, "blank name is not accepted")
+        self.assertGreater(g.scene.warn, 0)
+        long_name = "아주아주긴이름의해골기사" * 8 + " the Brave Skull Knight of the Cursed Lands"
+        type_keys(g, key=pygame.K_DELETE)
+        type_keys(g, text=long_name)
+        surf = pygame.Surface((480, 270))
+        g.scene.draw(surf)                       # box scrolls instead of overflowing
+        type_keys(g, key=pygame.K_RETURN, frames=40)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        self.assertEqual(g.ranking.entries[0]["name"], long_name)
+        self.assertEqual(Ranking(g.ranking.path).entries[0]["name"], long_name, "saved in full (UTF-8)")
+        for _ in range(4):
+            run(g, 40)
+            g.scene.draw(surf)                   # long name scrolls inside its column
+
+    def test_korean_font_renders_hangul(self):
+        from fivebit import textfont
+        self.assertTrue(os.path.exists(textfont.FONT_PATH))
+        img = textfont.render("해골기사", (255, 255, 255))
+        self.assertGreater(img.get_width(), 30)
+        lit = sum(1 for x in range(img.get_width()) for y in range(img.get_height())
+                  if img.get_at((x, y))[:3] == (255, 255, 255))
+        self.assertGreater(lit, 40, "Hangul glyphs must not be blank boxes")
+        a = pygame.image.tobytes(textfont.render("해", (255, 255, 255)), "RGB")
+        b = pygame.image.tobytes(textfont.render("골", (255, 255, 255)), "RGB")
+        self.assertNotEqual(a, b, "different syllables need different glyphs")
 
     def test_low_score_skips_name_entry(self):
         g, st = start_stage(0)
@@ -228,16 +284,23 @@ class TestScenes(unittest.TestCase):
         press_once(g, "confirm", 40)
         # an empty table means any score ranks: enter a name
         self.assertIsInstance(g.scene, scenes.NameEntryScene)
-        press_once(g, "up", 1)          # change the first letter
-        for _ in range(4):              # three letters + OK
-            press_once(g, "confirm", 2)
-        run(g, 40)
+        type_keys(g, key=pygame.K_DELETE)
+        # Korean IME: composing shows but isn't committed until the IME commits it
+        type_keys(g, compose="해")
+        self.assertEqual((g.scene.name, g.scene.composition), ("", "해"))
+        type_keys(g, compose="해고")
+        type_keys(g, text="해", compose="고")       # IME moved on to the next syllable
+        type_keys(g, key=pygame.K_RETURN)          # Enter while composing doesn't submit
+        self.assertIsInstance(g.scene, scenes.NameEntryScene)
+        type_keys(g, text="골")
+        type_keys(g, text=" 기사 Knight")
+        run(g, 20)
+        type_keys(g, key=pygame.K_RETURN, frames=40)
         self.assertIsInstance(g.scene, scenes.RankingScene)
         self.assertEqual(g.scene.highlight, 1)
         e = g.ranking.entries[0]
         self.assertEqual((e["score"], e["clear"], e["stage"]), (s.score, True, 5))
-        self.assertEqual(e["name"][1:], "NT")
-        self.assertNotEqual(e["name"][0], "K")
+        self.assertEqual(e["name"], "해골 기사 Knight")
         run(g, 30)
         press_once(g, "confirm", 40)
         self.assertIsInstance(g.scene, scenes.TitleScene)
