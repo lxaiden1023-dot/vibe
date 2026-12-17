@@ -20,7 +20,7 @@ from .mapgen import Grid
 
 LEGEND = {"#": SOLID, "-": ONEWAY}
 FLOOR = 14 * TILE
-MAX_HP = 40
+MAX_HP = 24
 
 
 def build_map():
@@ -235,7 +235,7 @@ class BossStage(Stage):
         elif st == "intro_roar":
             if b.t < 1.2 and int(b.t * 10) % 2 == 0:
                 self.shake(3)
-            if b.t > 1.6:
+            if b.t > 1.0:
                 self.show_banner("THE DEMON KING", "STRIKE ONLY WHEN HE IS EXHAUSTED!", 2.2)
                 self.start("idle")
         elif st == "idle":
@@ -339,7 +339,7 @@ class BossStage(Stage):
         elif st == "roar":
             if int(b.t * 12) % 2 == 0:
                 self.shake(3)
-            if b.t > 1.6:
+            if b.t > 1.2:
                 self.start("idle")
         elif st == "dying":
             self.dying_t += dt

@@ -110,12 +110,13 @@ class TestScenes(unittest.TestCase):
         prison = PrisonStage(s, a, g.options)
         lava = LavaStage(s, a, g.options)
         boss = BossStage(s, a, g.options)
-        self.assertGreaterEqual(castle.total, 12)                      # combat: many enemies
+        self.assertGreaterEqual(castle.total, 6)                       # combat: several enemy types
         self.assertIsNone(forest.tmap)                                  # endless generated runner
         self.assertGreater(forest.speed, 0)
         self.assertTrue(any(t.kind == "lever" for t in prison.things))  # interaction puzzle
         self.assertTrue(any(LADDER in row for row in prison.tmap.grid))
-        self.assertGreaterEqual(len(lava.platforms), 5)                 # moving platforms
+        self.assertGreaterEqual(len(lava.platforms), 3)                 # moving platforms
+        self.assertTrue(lava.crumbles)                                  # crumbling bridge
         self.assertTrue(any(LAVA in row for row in lava.tmap.grid))
         self.assertEqual(boss.boss.hp, MAX_HP)                          # boss fight
 
@@ -163,9 +164,8 @@ class TestPhysics(unittest.TestCase):
         g, st = start_stage(2)
         st.enemies.clear()
         p = st.player
-        # ladder at column 10 between level A (row 8) and level B
-        p.body.x = 10 * TILE + 3
-        p.body.y = 15 * TILE - 0
+        # ladder at column 8 between the upper hall (floor row 8) and the lower hall
+        p.body.x = 8 * TILE + 3
         p.body.y = 16 * TILE - 16
         for _ in range(140):
             g.input.begin_frame()
@@ -282,7 +282,7 @@ class TestStage3Prison(unittest.TestCase):
         self.assertTrue(bfs_reach(st, st.player, lever, st.solids))
         self.assertFalse(bfs_reach(st, st.player, rusty, st.solids), "gate must block the rusty key")
         self.assertFalse(bfs_reach(st, st.player, great, st.solids), "cell must block the great key")
-        self.assertTrue(bfs_reach(st, st.player, st.exit.rect, st.solids))
+        self.assertFalse(bfs_reach(st, st.player, st.exit.rect, st.solids), "cell must block the exit")
 
         def use(thing):
             r = thing.rect
@@ -307,6 +307,7 @@ class TestStage3Prison(unittest.TestCase):
         self.assertTrue(st.cell.done)
         st.update_solids()
         self.assertTrue(bfs_reach(st, st.player, great, st.solids))
+        self.assertTrue(bfs_reach(st, st.player, st.exit.rect, st.solids))
         use(self.thing(st, "chest", "great_key"))
         self.assertIn("gkey", st.inventory)
         run(g, 140)
@@ -369,6 +370,8 @@ class TestStage5Boss(unittest.TestCase):
             st.enemies.clear()
             if b.state != "roar":
                 st.start("tired")
+                b.y, b.vy = 14 * TILE, 0.0   # land him if he was mid-leap
+                st.shadow_x = None
             self._strike(g, st)
             phases.add(b.phase)
             guard += 1

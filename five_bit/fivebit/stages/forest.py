@@ -16,7 +16,7 @@ from .. import art, hud, font
 from .base import Stage
 
 GROUND = 214
-GOAL = 9200
+GOAL = 5600
 START_SPEED = 150.0
 MAX_SPEED = 300.0
 
@@ -210,7 +210,7 @@ class ForestStage(Stage):
         self.bg.update(dt)
         # speed curve: gradually faster, with announced speed-ups
         if not self.finished:
-            target = min(MAX_SPEED, START_SPEED + self.time * 3.6)
+            target = min(MAX_SPEED, START_SPEED + self.time * 5.5)
             self.speed += (target - self.speed) * min(1, dt * 2)
             lvl = int((self.speed - START_SPEED) / 38)
             if lvl > self.speed_level:

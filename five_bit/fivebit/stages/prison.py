@@ -18,19 +18,15 @@ from .mapgen import Grid
 LEGEND = {"#": SOLID, "-": ONEWAY, "^": SPIKE, "H": LADDER}
 
 CHESTS = {
-    (52, 31): "rusty_key",
-    (55, 15): "great_key",
-    (20, 23): "heart",
-    (34, 3): "treasure",
-    (54, 20): "heart",
-    (26, 31): "treasure",
+    (20, 15): "rusty_key",
+    (28, 7): "great_key",
+    (13, 4): "treasure",
 }
 SIGNS = {
-    (4, 7): ["WELCOME TO THE DUNGEON, PRISONER.", "THE GREAT DOOR TO THE EAST IS THE ONLY WAY OUT.",
-             "IT OPENS ONLY WITH THE WARDEN'S GREAT KEY."],
-    (46, 15): ["CELL 3 - THE WARDEN'S VAULT.", "ITS LOCK IS OLD AND RUSTY..."],
-    (11, 31): ["THIS LEVER RAISES THE GATE", "OF THE EASTERN STOREROOM."],
-    (34, 23): ["BEWARE THE WARDENS' GHOSTS.", "YOUR BLADE BANISHES THEM... BUT ONLY FOR A WHILE."],
+    (4, 7): ["WELCOME TO THE DUNGEON, PRISONER.", "THE GREAT DOOR BEYOND CELL 3 IS THE WAY OUT.",
+             "THE WARDEN'S KEYS ARE HIDDEN DOWN BELOW..."],
+    (22, 7): ["CELL 3 - THE WARDEN'S VAULT.", "ITS LOCK IS OLD AND RUSTY..."],
+    (5, 15): ["THIS LEVER RAISES THE GATE", "OF THE EASTERN STOREROOM."],
 }
 OBJECTIVES = [
     ("rusty", "FIND THE RUSTY KEY"),
@@ -41,42 +37,26 @@ OBJECTIVES = [
 
 
 def build_map():
-    g = Grid(60, 34)
-    g.rect(0, 0, 59, 0)
-    g.rect(0, 0, 0, 33)
-    g.rect(59, 0, 59, 33)
-    g.rect(0, 32, 59, 33)
-    for row in (8, 16, 24):
-        g.rect(1, row, 58, row)
-    # ladders
-    g.vline(10, 8, 15)
-    g.vline(44, 8, 15)
-    g.vline(38, 16, 23)
-    g.vline(6, 24, 31)
-    # level A: spike pit, pillar, ledge with treasure
-    g.hline(20, 23, 7, "^")
-    g.rect(36, 5, 37, 7)
-    g.hline(31, 35, 4)
-    # level B: crates and the cell wall
-    g.rect(20, 14, 21, 15)
-    g.rect(28, 13, 29, 15)
-    g.hline(24, 27, 12)
-    g.rect(49, 9, 49, 13)
-    # level C
-    g.rect(14, 22, 15, 23)
-    g.hline(24, 26, 23, "^")
-    g.rect(30, 21, 32, 23)
-    g.hline(52, 56, 21)
-    # level D: spikes, the east gate wall
-    g.hline(17, 20, 31, "^")
-    g.rect(30, 25, 30, 28)
-    g.hline(40, 43, 29)
-    marks = [("P", 2, 7), ("G", 30, 29), ("D", 49, 14), ("X", 57, 6), ("L", 3, 31)]
+    g = Grid(34, 18)
+    g.rect(0, 0, 33, 0)
+    g.rect(0, 0, 0, 17)
+    g.rect(33, 0, 33, 17)
+    g.rect(0, 16, 33, 17)
+    g.rect(1, 8, 32, 8)            # floor between the upper and lower halls
+    g.vline(8, 8, 15)              # the only ladder down
+    # upper hall: treasure ledge, small spike trap, cell 3 wall
+    g.hline(12, 15, 5)
+    g.hline(17, 18, 7, "^")
+    g.rect(24, 1, 24, 5)
+    # lower hall: storeroom gate wall, spikes
+    g.rect(16, 9, 16, 12)
+    g.hline(24, 26, 15, "^")
+    g.hline(27, 30, 12)
+    marks = [("P", 2, 7), ("G", 16, 13), ("D", 24, 6), ("X", 31, 6), ("L", 3, 15)]
     marks += [("C", x, y) for (x, y) in CHESTS]
     marks += [("S", x, y) for (x, y) in SIGNS]
-    marks += [("T", x, y) for (x, y) in [(8, 4), (27, 4), (52, 4), (16, 12), (34, 11), (56, 12),
-                                         (26, 20), (48, 19), (3, 20), (14, 28), (36, 28), (54, 28)]]
-    marks += [("h", x, y) for (x, y) in [(29, 4), (24, 13), (46, 21), (45, 28)]]
+    marks += [("T", x, y) for (x, y) in [(6, 3), (19, 3), (28, 3), (4, 11), (12, 11), (23, 11), (30, 10)]]
+    marks += [("h", x, y) for (x, y) in [(16, 3), (27, 13)]]
     for ch, x, y in marks:
         g.put(x, y, ch)
     return g.rows()

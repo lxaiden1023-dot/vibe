@@ -19,21 +19,21 @@ from .mapgen import Grid
 LEGEND = {"#": SOLID, "-": ONEWAY, "~": LAVA}
 
 # (x, row, range_tiles, speed, phase)
-H_MOVERS = [(18, 12, 5, 1.1, 0.0), (87, 9, 5, 1.3, 0.0), (98, 8, 6, 1.2, math.pi), (130, 9, 4, 1.6, 0.5)]
+H_MOVERS = [(18, 12, 5, 1.1, 0.0)]
 # (x, top_row, bottom_row, speed, phase)
 V_MOVERS = [(52, 7, 11, 1.2, 0.0), (56, 4, 9, 1.2, math.pi)]
-FIRES = [21, 36, 40, 72, 76, 90, 101, 123, 133]
-ROCKS = [115, 120, 126, 132, 141]
-CHECKPOINTS = [(28, 10), (62, 4), (82, 6), (109, 8)]
-CRUMBLES = [(66, 79, 6), (113, 117, 9)]
+FIRES = [21, 36, 40, 70]
+ROCKS = [73]
+CHECKPOINTS = [(28, 10), (62, 4)]
+CRUMBLES = [(66, 75, 6)]
 
 
 def build_map():
-    g = Grid(152, 17)
-    g.rect(0, 0, 151, 0)
-    g.rect(0, 15, 151, 16, "~")
+    g = Grid(86, 17)
+    g.rect(0, 0, 85, 0)
+    g.rect(0, 15, 85, 16, "~")
     g.rect(0, 0, 0, 16)
-    g.rect(151, 0, 151, 16)
+    g.rect(85, 0, 85, 16)
 
     def island(x0, x1, top):
         g.rect(x0, top, x1, 16)
@@ -46,16 +46,10 @@ def build_map():
     island(42, 43, 9)
     island(46, 50, 10)
     island(60, 65, 5)
-    island(80, 85, 7)
-    island(95, 96, 8)
-    island(107, 112, 9)
-    island(118, 121, 8)
-    island(125, 128, 9)
-    island(138, 150, 9)
-    # cave ceiling in the collapse zone
-    g.rect(113, 0, 150, 1)
+    island(76, 84, 7)
+    g.rect(64, 0, 84, 1)          # low cave ceiling over the bridge
     g.put(3, 11, "P")
-    g.put(146, 8, "Z")
+    g.put(81, 6, "Z")
     return g.rows()
 
 
@@ -134,7 +128,7 @@ class LavaStage(Stage):
         self.platforms = self.h_movers
         rnd = random.Random(4)
         self.fires = [Fireball(x * TILE + 8, rnd.uniform(2.2, 3.0), rnd.uniform(0, 2.0),
-                               430 if x in (72, 76) else rnd.uniform(330, 380)) for x in FIRES]
+                               430 if x == 70 else rnd.uniform(330, 380)) for x in FIRES]
         self.rocks = [Rock(x) for x in ROCKS]
         self.checkpoints = [[x * TILE, (y + 1) * TILE - 16, False] for x, y in CHECKPOINTS]
         self.spawn = (self.player.body.x, self.player.body.y)
