@@ -50,16 +50,16 @@ def objective(surf, text, x=8, y=27, color=GOLD):
 
 
 def message_box(surf, lines, title=None):
-    h = 16 + len(lines) * 10 + (10 if title else 0)
+    h = 16 + len(lines) * 12 + (12 if title else 0)
     r = pygame.Rect(40, H - h - 12, W - 80, h)
     frame(surf, r)
     y = r.y + 7
     if title:
         font.draw(surf, title, r.x + 10, y, GOLD, 1)
-        y += 11
+        y += 13
     for ln in lines:
         font.draw(surf, ln, r.x + 10, y, WHITE, 1)
-        y += 10
+        y += 12
 
 
 def big_banner(surf, text, sub=None, y=100, color=CREAM, t=1.0):

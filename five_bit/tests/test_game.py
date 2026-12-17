@@ -178,6 +178,20 @@ class TestRanking(unittest.TestCase):
             run(g, 40)
             g.scene.draw(surf)                   # long name scrolls inside its column
 
+    def test_game_font_switches_to_korean_glyphs(self):
+        from fivebit import font
+        from fivebit.stages.prison import PrisonStage
+        self.assertFalse(font.is_wide("SCORE 000100"))
+        self.assertTrue(font.is_wide(PrisonStage.goal), "stage goals are written in Korean")
+        ko = font.render("목표: 열쇠", (255, 255, 255), 1, (0, 0, 0))
+        self.assertGreaterEqual(ko.get_height(), 9)
+        self.assertEqual(font.text_width("가나", 2), 2 * font.text_width("가나"))
+        lines = font.wrap(PrisonStage.tip, 30)
+        self.assertGreater(len(lines), 1, "Korean text wraps by pixel width")
+        for ln in lines:
+            self.assertLessEqual(font.text_width(ln), 30 * 6)
+        self.assertEqual(" ".join(lines), " ".join(PrisonStage.tip.split()))
+
     def test_korean_font_renders_hangul(self):
         from fivebit import textfont
         self.assertTrue(os.path.exists(textfont.FONT_PATH))

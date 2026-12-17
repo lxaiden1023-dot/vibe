@@ -119,9 +119,9 @@ class DemonKing:
 class BossStage(Stage):
     number = 5
     name = "DEMON KING'S CASTLE"
-    goal = "DEFEAT THE DEMON KING"
+    goal = "마왕을 쓰러뜨려라"
     music = "boss"
-    tip = "HE IS SHIELDED WHILE ATTACKING. STRIKE WHEN HE IS EXHAUSTED!"
+    tip = "마왕은 공격하는 동안 보호막에 감싸여 있습니다. 지쳤을 때 공격하세요!"
 
     def __init__(self, session, audio, options):
         super().__init__(session, audio, options)
@@ -206,7 +206,7 @@ class BossStage(Stage):
             return
         b.combo_chain = 0
         self.start("tired")
-        self.fx.text(b.x, b.y - 66, "EXHAUSTED!", GOLD, 1.0)
+        self.fx.text(b.x, b.y - 66, "지쳤다!", GOLD, 1.0)
         self.audio.play("select")
 
     def update_boss(self, dt):
@@ -236,7 +236,7 @@ class BossStage(Stage):
             if b.t < 1.2 and int(b.t * 10) % 2 == 0:
                 self.shake(3)
             if b.t > 1.0:
-                self.show_banner("THE DEMON KING", "STRIKE ONLY WHEN HE IS EXHAUSTED!", 2.2)
+                self.show_banner("THE DEMON KING", "마왕이 지쳤을 때만 공격이 통한다!", 2.2)
                 self.start("idle")
         elif st == "idle":
             # drift toward a comfortable distance from the knight
@@ -415,9 +415,9 @@ class BossStage(Stage):
         self.projectiles.clear()
         self.rage = 1.0
         if n == 2:
-            self.show_banner("PHASE 2", "THE KING'S WRATH AWAKENS", 2.2)
+            self.show_banner("PHASE 2", "마왕의 분노가 깨어난다", 2.2)
         else:
-            self.show_banner("FINAL PHASE", "HE WILL NOT FALL QUIETLY!", 2.2)
+            self.show_banner("FINAL PHASE", "순순히 쓰러지지 않을 것이다!", 2.2)
         # shockwave pushes the knight away
         pb = self.player.body
         pb.vx = (1 if pb.cx > b.x else -1) * 220
@@ -556,7 +556,7 @@ class BossStage(Stage):
         surf.blit(self.vig, (0, 0))
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "GOAL: DEFEAT THE DEMON KING")
+        hud.objective(surf, "목표: 마왕을 쓰러뜨려라")
         b = self.boss
         if b.state not in ("intro",):
             bw = 260
@@ -568,4 +568,4 @@ class BossStage(Stage):
             for f in (0.65, 0.33):
                 surf.fill(OUTLINE, (bx + int(bw * f), by, 1, 6))
             if b.vulnerable:
-                font.draw(surf, "ATTACK NOW!", W // 2, by - 22, GOLD, 1, OUTLINE, align="center")
+                font.draw(surf, "지금 공격하세요!", W // 2, by - 22, GOLD, 1, OUTLINE, align="center")

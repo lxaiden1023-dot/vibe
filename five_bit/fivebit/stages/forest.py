@@ -38,9 +38,9 @@ class Obstacle:
 class ForestStage(Stage):
     number = 2
     name = "CURSED FOREST"
-    goal = "RUN THROUGH THE FOREST TO ITS END"
+    goal = "숲 끝까지 달려서 빠져나가라"
     music = "forest"
-    tip = "W JUMP - HOLD S TO SLIDE - SPACE SLASHES BATS - A/D SHIFT"
+    tip = "W 점프, S를 누르고 있으면 슬라이딩, SPACE로 박쥐 베기, A/D로 위치 조절"
 
     def __init__(self, session, audio, options):
         super().__init__(session, audio, options)
@@ -64,7 +64,7 @@ class ForestStage(Stage):
         self.mist = 0.0
         self.ferns = self._make_ferns()
         self.fog = self._make_fog()
-        self.show_message(["THE KNIGHT RUNS ON HIS OWN!", "W: JUMP   HOLD S: SLIDE   SPACE: SLASH BATS"], "CURSED FOREST", 4.0)
+        self.show_message(["기사가 저절로 달립니다!", "W: 점프   S 누르고 있기: 슬라이딩   SPACE: 박쥐 베기"], "저주받은 숲", 4.0)
 
     def _make_fog(self):
         s = pygame.Surface((W * 2, 60), pygame.SRCALPHA)
@@ -308,7 +308,7 @@ class ForestStage(Stage):
         self.camera.y = 0
         if self.scroll >= GOAL and not self.finished:
             self.finished = True
-            self.show_banner("ESCAPED!", "THE FOREST LIES BEHIND YOU", 2.5)
+            self.show_banner("ESCAPED!", "저주받은 숲을 빠져나왔다", 2.5)
             self.add_score(1000)
             self.add_score(self.best_streak * 20)
         if self.finished and b.x > GOAL + W - 120:
@@ -412,7 +412,7 @@ class ForestStage(Stage):
             pygame.draw.rect(surf, DRED, (0, 0, W, H), 2)
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "GOAL: REACH THE END OF THE FOREST")
+        hud.objective(surf, "목표: 숲 끝까지 달려라")
         bx, by, bw = 120, 42, 240
         hud.bar(surf, bx, by, bw, 4, self.progress(), LAVENDER)
         sk = art.sprite("skull")

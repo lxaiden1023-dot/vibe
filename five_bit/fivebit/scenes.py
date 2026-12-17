@@ -146,7 +146,7 @@ class TitleScene(Scene):
         menu(surf, self.ITEMS, self.sel, 196, 118, self.t, 17)
         font.draw(surf, f"HI-SCORE {self.game.ranking.high:06d}", W // 2, 10, GOLD, 1, OUTLINE, align="center")
         if int(self.t * 2) % 2 == 0:
-            font.draw(surf, "W/S: SELECT   SPACE: CONFIRM", W // 2, H - 10, (170, 160, 200), 1, OUTLINE, align="center")
+            font.draw(surf, "W/S: 선택   SPACE: 확인", W // 2, H - 10, (170, 160, 200), 1, OUTLINE, align="center")
 
 
 def draw_title_backdrop(surf, sc):
@@ -172,35 +172,35 @@ def draw_title_backdrop(surf, sc):
 class HowToScene(Scene):
     PAGES = [
         ("CONTROLS", [
-            ("A / D", "MOVE LEFT / RIGHT"),
-            ("W", "JUMP (HOLD FOR HIGHER)"),
-            ("S", "SLIDE  /  DROP FROM LEDGE  /  CLIMB DOWN"),
-            ("SPACE", "SWORD ATTACK - PRESS 3X FOR A COMBO"),
-            ("E", "INTERACT (DOORS, LEVERS, CHESTS, SIGNS)"),
-            ("ESC", "PAUSE"),
+            ("A / D", "왼쪽 / 오른쪽 이동"),
+            ("W", "점프 (길게 누르면 더 높이)"),
+            ("S", "슬라이딩 / 발판에서 내려가기 / 사다리 내려가기"),
+            ("SPACE", "칼 공격 - 3번 연속 누르면 콤보"),
+            ("E", "조사하기 (문, 레버, 상자, 표지판)"),
+            ("ESC", "일시정지"),
         ]),
         ("THE FIVE STAGES", [
-            ("1 CASTLE", "BATTLE: DEFEAT EVERY MONSTER"),
-            ("2 FOREST", "RUNNER: JUMP, SLIDE, SURVIVE THE SPEED"),
-            ("3 PRISON", "PUZZLE: FIND KEYS IN THE DARK, ESCAPE"),
-            ("4 LAVA", "PLATFORMS: PRECISE JUMPS OVER LAVA"),
-            ("5 THRONE", "BOSS: DODGE, THEN STRIKE THE DEMON KING"),
+            ("1 CASTLE", "전투: 몬스터를 모두 처치"),
+            ("2 FOREST", "러너: 점프와 슬라이딩으로 빨라지는 숲 통과"),
+            ("3 PRISON", "퍼즐: 어둠 속에서 열쇠를 찾아 탈출"),
+            ("4 LAVA", "플랫폼: 용암 위를 정확한 점프로 건너기"),
+            ("5 THRONE", "보스: 공격을 피하고 마왕이 지쳤을 때 공격"),
         ]),
         ("TIPS", [
-            ("HEARTS", "YOU HAVE 5. MONSTERS SOMETIMES DROP ONE."),
-            ("SOULS", "COLLECT THEM FOR EXTRA SCORE."),
-            ("COMBO", "THE 3RD SWORD HIT DEALS DOUBLE DAMAGE."),
-            ("SLASH", "YOUR SWORD CAN DESTROY MAGIC ORBS!"),
-            ("GAME OVER", "YOU CAN RETRY THE CURRENT STAGE."),
+            ("HEARTS", "하트는 5개. 몬스터가 가끔 하트를 떨어뜨림"),
+            ("SOULS", "영혼을 모으면 추가 점수"),
+            ("COMBO", "세 번째 칼 공격은 2배 피해"),
+            ("SLASH", "칼로 마법 구슬을 부술 수 있음"),
+            ("GAME OVER", "지금 스테이지부터 다시 도전 가능"),
         ]),
         ("SCORE", [
-            ("CHAIN", "KILL QUICKLY IN A ROW: UP TO x5 POINTS"),
-            ("TIME", "BEAT THE PAR TIME FOR A TIME BONUS"),
-            ("HEARTS", "+200 FOR EVERY HEART LEFT AT THE GOAL"),
-            ("NO DAMAGE", "+2000 IF YOU ARE NEVER HIT"),
-            ("GRADE", "S +3000  A +1500  B +500  C 0"),
-            ("ALL CLEAR", "+5000, AND +3000 MORE WITH NO CONTINUE"),
-            ("RANKING", "TOP 10 SAVED - TYPE ANY NAME, KOREAN OK"),
+            ("CHAIN", "빠르게 연속 처치하면 점수 최대 x5"),
+            ("TIME", "기준 시간보다 빨리 깨면 시간 보너스"),
+            ("HEARTS", "클리어할 때 남은 하트 1개당 +200"),
+            ("NO DAMAGE", "한 번도 맞지 않으면 +2000"),
+            ("GRADE", "등급 보너스 S +3000  A +1500  B +500  C 0"),
+            ("ALL CLEAR", "+5000, 재도전 없이 깨면 +3000 추가"),
+            ("RANKING", "상위 10위 저장, 한글 이름 입력 가능"),
         ]),
     ]
 
@@ -244,7 +244,7 @@ class HowToScene(Scene):
         for i in range(len(self.PAGES)):
             col = CREAM if i == self.page else PURPLE
             surf.fill(col, (W // 2 - 14 + i * 10, r.bottom - 26, 5, 5))
-        font.draw(surf, "D / SPACE: NEXT   A: BACK   ESC: CLOSE", W // 2, r.bottom - 14, GREY, 1, align="center")
+        font.draw(surf, "D / SPACE: 다음   A: 이전   ESC: 닫기", W // 2, r.bottom - 14, GREY, 1, align="center")
         if self.page == 0:
             k, hand = art.knight_frame("idle", 0)
             x0, y0 = r.right - 56, r.y + 58
@@ -392,9 +392,9 @@ class GameplayScene(Scene):
             font.draw(surf, "GOAL", W // 2, r.y + 56, GOLD, 1, align="center")
             font.draw(surf, st.goal, W // 2, r.y + 68, WHITE, 1, align="center")
             for i, ln in enumerate(font.wrap(st.tip, 60)):
-                font.draw(surf, ln, W // 2, r.y + 86 + i * 10, GREY, 1, align="center")
+                font.draw(surf, ln, W // 2, r.y + 84 + i * 12, GREY, 1, align="center")
             if self.t > 0.8 and int(self.t * 3) % 2 == 0:
-                font.draw(surf, "PRESS SPACE", W // 2, r.bottom + 10, CREAM, 1, OUTLINE, align="center")
+                font.draw(surf, "SPACE 키를 눌러 시작", W // 2, r.bottom + 10, CREAM, 1, OUTLINE, align="center")
         elif self.mode == "paused":
             dim = pygame.Surface((W, H), pygame.SRCALPHA)
             dim.fill((6, 4, 12, 180))
@@ -487,7 +487,7 @@ class StageClearScene(Scene):
         k.body.y = H - 30 - 16
         k.draw(surf, 0, 0)
         if self.t > 0.8 and int(self.t * 3) % 2 == 0:
-            font.draw(surf, "PRESS SPACE TO CONTINUE", W // 2, 212, CREAM, 1, OUTLINE, align="center")
+            font.draw(surf, "SPACE 키를 눌러 계속", W // 2, 212, CREAM, 1, OUTLINE, align="center")
 
 
 class GameOverScene(Scene):
@@ -525,20 +525,20 @@ class GameOverScene(Scene):
         font.draw(surf, f"SCORE {s.score:06d}", W // 2, 151, CREAM, 1, align="center")
         menu(surf, ["RETRY STAGE", "GIVE UP"], self.sel, 196, 170, self.t, 20, 1)
         if self.sel == 0:
-            font.draw(surf, f"RETRY RESETS SCORE TO {s.stage_start_score:06d}", W // 2, 216, GREY, 1, align="center")
+            font.draw(surf, f"재도전하면 점수가 {s.stage_start_score:06d}점으로 돌아갑니다", W // 2, 216, GREY, 1, align="center")
         else:
-            font.draw(surf, "END THE RUN AND ENTER THE RANKING", W // 2, 216, GREY, 1, align="center")
+            font.draw(surf, "게임을 끝내고 랭킹에 기록합니다", W // 2, 216, GREY, 1, align="center")
 
 
 class EndingScene(Scene):
     LINES = [
-        "THE DEMON KING HAS FALLEN.",
+        "마왕이 쓰러졌다.",
         "",
-        "DAWN BREAKS OVER THE CURSED LANDS",
-        "FOR THE FIRST TIME IN A HUNDRED YEARS.",
+        "저주받은 땅 위로",
+        "백 년 만에 처음으로 새벽이 밝아 온다.",
         "",
-        "THE LITTLE SKULL KNIGHT SHEATHES HIS SWORD",
-        "AND WALKS TOWARD THE RISING SUN.",
+        "작은 해골 기사는 칼을 거두고",
+        "떠오르는 해를 향해 걸어간다.",
     ]
 
     def __init__(self, game):
@@ -603,23 +603,23 @@ class EndingScene(Scene):
         for i, ln in enumerate(self.LINES):
             if i < shown:
                 font.draw(surf, ln, W // 2, y, WHITE, 1, OUTLINE, align="center")
-            y += 11
+            y += 12
         s = self.game.session
         if self.t > 5:
             tt = s.total_time
-            panel = pygame.Surface((W - 60, 48), pygame.SRCALPHA)
+            panel = pygame.Surface((W - 60, 56), pygame.SRCALPHA)
             panel.fill((10, 8, 18, 190))
-            surf.blit(panel, (30, 130))
+            surf.blit(panel, (30, 138))
             parts = [f"BOSS CLEAR +{self.stage_bonus}"] + [f"{a} +{v}" for a, v in self.bonuses]
-            font.draw(surf, "   ".join(parts), W // 2, 136, WHITE, 1, OUTLINE, align="center")
+            font.draw(surf, "   ".join(parts), W // 2, 143, WHITE, 1, OUTLINE, align="center")
             font.draw(surf, f"FINAL SCORE {self.final:06d}   TIME {fmt_time(tt)}   GRADES {self.grades}",
-                      W // 2, 148, GOLD, 1, OUTLINE, align="center")
+                      W // 2, 155, GOLD, 1, OUTLINE, align="center")
             if self.rank is not None and int(self.t * 3) % 2 == 0:
-                font.draw(surf, f"NEW RECORD! RANK {self.rank}", W // 2, 160, (255, 214, 110), 1, OUTLINE,
+                font.draw(surf, f"NEW RECORD! RANK {self.rank}", W // 2, 167, (255, 214, 110), 1, OUTLINE,
                           align="center")
-            font.draw(surf, "THANK YOU FOR PLAYING 5-BIT!", W // 2, 172, CREAM, 1, OUTLINE, align="center")
+            font.draw(surf, "5-BIT를 플레이해 주셔서 감사합니다!", W // 2, 179, CREAM, 1, OUTLINE, align="center")
         if self.t > 4 and int(self.t * 2) % 2 == 0:
-            font.draw(surf, "PRESS SPACE", W // 2, H - 44, WHITE, 1, OUTLINE, align="center")
+            font.draw(surf, "SPACE 키를 누르세요", W // 2, 202, WHITE, 1, OUTLINE, align="center")
 
 
 # ---------------------------------------------------------------------------
@@ -770,7 +770,7 @@ class RankingScene(Scene):
         surf.fill(PURPLE, (r.x + 14, y + 10, r.w - 28, 1))
         entries = self.game.ranking.entries
         if not entries:
-            font.draw(surf, "NO RECORDS YET - BE THE FIRST!", W // 2, r.y + 110, GREY, 1, align="center")
+            font.draw(surf, "아직 기록이 없습니다. 첫 번째 기록에 도전하세요!", W // 2, r.y + 110, GREY, 1, align="center")
         for i, e in enumerate(entries):
             y = r.y + 50 + i * 15
             hi = self.highlight == i + 1
@@ -790,4 +790,4 @@ class RankingScene(Scene):
             if i == 0:
                 surf.blit(art.sprite("skull"), (r.x + 30, y - 1))
         if self.t > 0.4 and int(self.t * 2) % 2 == 0:
-            font.draw(surf, "PRESS SPACE", W // 2, r.bottom - 12, CREAM, 1, OUTLINE, align="center")
+            font.draw(surf, "SPACE 키를 눌러 돌아가기", W // 2, r.bottom - 12, CREAM, 1, OUTLINE, align="center")
