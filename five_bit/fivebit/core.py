@@ -29,13 +29,38 @@ class Input:
         self.held = set()
         self.pressed = set()
         self.released = set()
+        # free text typing (name entry): committed text, raw key presses and the
+        # IME composition (e.g. a Hangul syllable still being built)
+        self.text = []
+        self.keys = []          # (key, composing_at_that_moment)
+        self.composition = ""
 
     def begin_frame(self):
         self.pressed.clear()
         self.released.clear()
+        self.text.clear()
+        self.keys.clear()
+
+    def type_text(self, s):
+        self.text.append(s)
+        self.composition = ""
+
+    def compose(self, s):
+        self.composition = s
+
+    def key(self, k):
+        self.keys.append((k, bool(self.composition)))
+
+    def key_hit(self, k, allow_composing=False):
+        return any(key == k and (allow_composing or not c) for key, c in self.keys)
 
     def handle_event(self, e):
+        if e.type == pygame.TEXTINPUT:
+            self.type_text(e.text)
+        elif e.type == pygame.TEXTEDITING:
+            self.compose(e.text)
         if e.type == pygame.KEYDOWN:
+            self.key(e.key)
             for act, keys in KEYMAP.items():
                 if e.key in keys:
                     self.press(act)

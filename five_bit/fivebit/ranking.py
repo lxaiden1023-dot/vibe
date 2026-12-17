@@ -6,6 +6,7 @@ Location:
   Linux    ~/.local/share/5-bit/ranking.json
 Set FIVEBIT_DATA_DIR to use another folder (the tests do this).
 A missing or damaged file simply starts an empty table.
+Names may be any length and in any script (Korean included); the file is UTF-8.
 """
 import json
 import os
@@ -13,7 +14,12 @@ import sys
 import time
 
 MAX_ENTRIES = 10
-NAME_LEN = 3
+DEFAULT_NAME = "KNIGHT"
+
+
+def clean_name(text):
+    """Printable characters only, outer spaces removed. Any language, any length."""
+    return "".join(ch for ch in str(text) if ch.isprintable()).strip()
 
 
 def data_dir():
@@ -30,8 +36,11 @@ def data_dir():
 def _clean(e):
     """Validate one loaded entry; returns None if it is unusable."""
     try:
+        name = clean_name(e["name"])
+        if not name:
+            return None
         return {
-            "name": str(e["name"])[:NAME_LEN].upper(),
+            "name": name,
             "score": int(e["score"]),
             "stage": max(1, min(5, int(e.get("stage", 1)))),
             "clear": bool(e.get("clear", False)),
@@ -46,7 +55,7 @@ class Ranking:
     def __init__(self, path=None):
         self.path = path or os.path.join(data_dir(), "ranking.json")
         self.entries = []
-        self.last_name = "KNT"
+        self.last_name = DEFAULT_NAME
         self.load()
 
     def load(self):
@@ -59,16 +68,17 @@ class Ranking:
             return
         rows = [_clean(e) for e in data.get("entries", []) if isinstance(e, dict)]
         self.entries = sorted([r for r in rows if r], key=lambda r: -r["score"])[:MAX_ENTRIES]
-        name = str(data.get("last_name", self.last_name))
-        if len(name) == NAME_LEN:
-            self.last_name = name.upper()
+        name = clean_name(data.get("last_name", ""))
+        if name:
+            self.last_name = name
 
     def save(self):
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"entries": self.entries, "last_name": self.last_name}, f, indent=1)
+                json.dump({"entries": self.entries, "last_name": self.last_name}, f,
+                          indent=1, ensure_ascii=False)
             os.replace(tmp, self.path)
             return True
         except OSError:
@@ -86,7 +96,7 @@ class Ranking:
         return pos + 1 if pos < MAX_ENTRIES else None
 
     def add(self, name, score, stage, clear, play_time):
-        entry = {"name": name[:NAME_LEN].upper(), "score": int(score), "stage": stage,
+        entry = {"name": clean_name(name) or DEFAULT_NAME, "score": int(score), "stage": stage,
                  "clear": bool(clear), "time": round(float(play_time), 1),
                  "date": time.strftime("%Y-%m-%d")}
         rank = self.rank_for(score)
