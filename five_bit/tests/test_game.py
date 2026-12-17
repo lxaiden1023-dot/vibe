@@ -1,0 +1,458 @@
+"""Automated tests for 5-BIT.  Run from the project folder:
+
+    python -m unittest discover -s tests -v
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+
+from harness import make_game, run, start_stage, DT  # noqa: E402
+from planner import bfs_reach, beam_reach  # noqa: E402
+
+import pygame  # noqa: E402
+from fivebit import scenes  # noqa: E402
+from fivebit.core import TileMap, SOLID, ONEWAY, LADDER, LAVA, Body, move_body  # noqa: E402
+from fivebit.settings import TILE  # noqa: E402
+from fivebit.stages.castle import CastleStage  # noqa: E402
+from fivebit.stages.forest import ForestStage  # noqa: E402
+from fivebit.stages.prison import PrisonStage  # noqa: E402
+from fivebit.stages.lava import LavaStage  # noqa: E402
+from fivebit.stages.boss import BossStage, MAX_HP  # noqa: E402
+
+
+def press_once(game, action, frames=1):
+    game.input.begin_frame()
+    game.input.press(action)
+    game.step(DT)
+    game.input.release(action)
+    run(game, frames)
+
+
+class TestScenes(unittest.TestCase):
+    def test_title_menu_and_screens_render(self):
+        g = make_game()
+        run(g, 40)
+        self.assertIsInstance(g.scene, scenes.TitleScene)
+        # how to play: page through all pages and back to title
+        press_once(g, "down", 1)
+        press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.HowToScene)
+        for _ in range(3):
+            press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.TitleScene)
+        # options
+        press_once(g, "down", 1)
+        press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.OptionsScene)
+        press_once(g, "confirm", 2)  # toggle music
+        self.assertFalse(g.options["music"])
+        press_once(g, "back", 30)
+        self.assertIsInstance(g.scene, scenes.TitleScene)
+        # start the game
+        g.scene.sel = 0
+        press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.GameplayScene)
+        self.assertEqual(g.scene.index, 0)
+
+    def test_every_stage_runs_and_pauses(self):
+        for i in range(5):
+            g, st = start_stage(i)
+            run(g, 120)
+            press_once(g, "pause")
+            self.assertEqual(g.scene.mode, "paused")
+            t = st.time
+            run(g, 30)
+            self.assertEqual(st.time, t, "stage must freeze while paused")
+            press_once(g, "pause")
+            self.assertEqual(g.scene.mode, "play")
+
+    def test_game_over_and_retry_restores_score(self):
+        g, st = start_stage(0)
+        g.session.score = 0
+        st.add_score(500)
+        st.player.hurt(99)
+        run(g, 200)
+        self.assertIsInstance(g.scene, scenes.GameOverScene)
+        g.scene.sel = 0
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.GameplayScene)
+        self.assertEqual(g.session.score, 0)
+
+    def test_full_progression_to_ending(self):
+        g, st = start_stage(0)
+        for i in range(5):
+            sc = g.scene
+            self.assertIsInstance(sc, scenes.GameplayScene)
+            self.assertEqual(sc.index, i)
+            if sc.mode == "intro":
+                run(g, 60)
+                press_once(g, "confirm")
+            sc.stage.complete()
+            run(g, 80)
+            if i < 4:
+                self.assertIsInstance(g.scene, scenes.StageClearScene)
+                run(g, 60)
+                press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.EndingScene)
+        run(g, 400)
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.TitleScene)
+
+    def test_stages_are_different_game_types(self):
+        """Each stage must use its own mechanics, not a reskin."""
+        g = make_game()
+        s = g.session
+        a = g.audio
+        castle = CastleStage(s, a, g.options)
+        forest = ForestStage(s, a, g.options)
+        prison = PrisonStage(s, a, g.options)
+        lava = LavaStage(s, a, g.options)
+        boss = BossStage(s, a, g.options)
+        self.assertGreaterEqual(castle.total, 12)                      # combat: many enemies
+        self.assertIsNone(forest.tmap)                                  # endless generated runner
+        self.assertGreater(forest.speed, 0)
+        self.assertTrue(any(t.kind == "lever" for t in prison.things))  # interaction puzzle
+        self.assertTrue(any(LADDER in row for row in prison.tmap.grid))
+        self.assertGreaterEqual(len(lava.platforms), 5)                 # moving platforms
+        self.assertTrue(any(LAVA in row for row in lava.tmap.grid))
+        self.assertEqual(boss.boss.hp, MAX_HP)                          # boss fight
+
+
+class TestPhysics(unittest.TestCase):
+    def tmap(self):
+        rows = ["#........#",
+                "#........#",
+                "#...--...#",
+                "#.....H..#",
+                "#.....H..#",
+                "##########"]
+        return TileMap(rows, {"#": SOLID, "-": ONEWAY, "H": LADDER})
+
+    def test_no_tunnelling_at_max_fall_speed(self):
+        tm = self.tmap()
+        b = Body(20, 0, 10, 16)
+        for _ in range(240):
+            move_body(b, DT, tm)
+        self.assertTrue(b.on_ground)
+        self.assertAlmostEqual(b.bottom, 5 * TILE, places=3)
+
+    def test_rect_solids_ground_is_stable(self):
+        b = Body(0, 0, 10, 16)
+        ground = [pygame.Rect(-100, 100, 400, 50)]
+        flags = []
+        for _ in range(120):
+            move_body(b, DT, None, ground)
+            flags.append(b.on_ground)
+        self.assertTrue(all(flags[-60:]), "standing on rect solids must not flicker")
+
+    def test_one_way_platform(self):
+        tm = self.tmap()
+        b = Body(4 * TILE + 2, 0, 10, 16)       # fall onto the ledge from above
+        for _ in range(120):
+            move_body(b, DT, tm)
+        self.assertEqual(round(b.bottom), 2 * TILE)
+        b2 = Body(4 * TILE + 2, 4 * TILE, 10, 16)  # jump up through it from below
+        b2.vy = -330
+        for _ in range(12):
+            move_body(b2, DT, tm)
+        self.assertLess(b2.y, 2 * TILE)
+
+    def test_player_climbs_ladder_and_stands_on_top(self):
+        g, st = start_stage(2)
+        st.enemies.clear()
+        p = st.player
+        # ladder at column 10 between level A (row 8) and level B
+        p.body.x = 10 * TILE + 3
+        p.body.y = 15 * TILE - 0
+        p.body.y = 16 * TILE - 16
+        for _ in range(140):
+            g.input.begin_frame()
+            g.input.press("up")
+            g.step(DT)
+        g.input.release("up")
+        run(g, 30)
+        self.assertLessEqual(p.body.bottom, 8 * TILE + 0.5)
+        self.assertTrue(p.body.on_ground)
+        self.assertFalse(p.climbing)
+
+
+class TestStage1Castle(unittest.TestCase):
+    def test_all_enemies_reachable(self):
+        g, st = start_stage(0)
+        for e in st.enemies:
+            if e.kind == "bat":
+                continue  # bats wake up and fly down to the knight
+            target = e.rect.inflate(30, 24)
+            self.assertTrue(bfs_reach(st, st.player, target, st.solids), f"{e.kind} at {e.rect} unreachable")
+
+    def test_defeating_every_monster_clears_the_stage(self):
+        g, st = start_stage(0)
+        p = st.player
+        guard = 0
+        while st.remaining and guard < 6000:
+            target = next(e for e in st.enemies if e.alive and e.counted)
+            # bring the monster to the knight standing in the first hall
+            p.body.x, p.body.y = 3 * TILE, 14 * TILE - 16
+            p.body.vx = p.body.vy = 0
+            p.facing = 1
+            p.invuln = 999
+            target.body.x = p.body.x + 16
+            target.body.y = p.body.bottom - target.body.h
+            if target.kind == "bat":
+                target.state = "fly"
+            g.input.begin_frame()
+            if guard % 6 == 0:
+                g.input.press("attack")
+            else:
+                g.input.release("attack")
+            g.step(DT)
+            guard += 1
+        self.assertEqual(st.remaining, 0)
+        run(g, 200)
+        self.assertTrue(st.cleared)
+        self.assertIsInstance(g.scene, scenes.StageClearScene)
+
+    def test_combo_third_hit_is_stronger(self):
+        g, st = start_stage(0)
+        p = st.player
+        dmg = []
+        for k in range(3):
+            g.input.begin_frame()
+            g.input.press("attack")
+            g.step(DT)
+            g.input.release("attack")
+            for _ in range(40):
+                g.input.begin_frame()
+                g.step(DT)
+                if p.attack_box() is not None:
+                    dmg.append((p.combo, p.damage()))
+                    break
+            g.input.begin_frame()
+            g.input.press("attack")
+            g.step(DT)
+            g.input.release("attack")
+            run(g, 3)
+        self.assertIn((2, 2), dmg + [(p.combo, p.damage())])
+
+
+class TestStage2Forest(unittest.TestCase):
+    def test_reactive_bot_reaches_the_end(self):
+        g, st = start_stage(1)
+        bot = runner_bot(st)
+        frames = 0
+        speeds = []
+        while not st.cleared and not st.player.dead and frames < 60 * 120:
+            run(g, 30, bot)
+            frames += 30
+            speeds.append(st.speed)
+        self.assertTrue(st.cleared, f"bot died at scroll {st.scroll:.0f}")
+        self.assertGreater(max(speeds), speeds[0] * 1.6, "forest must speed up over time")
+
+    def test_sliding_avoids_fallen_tree(self):
+        g, st = start_stage(1)
+        st.obstacles.clear()
+        st.pits.clear()
+        st.next_x = 10 ** 6
+        b = st.player.body
+        st.add("log", b.x + 90)
+        g.input.begin_frame()
+        g.input.press("down")
+        for _ in range(60):
+            g.step(DT)
+            g.input.begin_frame()
+        self.assertEqual(st.player.hp, st.player.max_hp)
+        g.input.release("down")
+        st.add("log", b.x + 90)
+        run(g, 60)
+        self.assertLess(st.player.hp, st.player.max_hp, "running into a log upright must hurt")
+
+
+class TestStage3Prison(unittest.TestCase):
+    def thing(self, st, kind, item=None):
+        return next(t for t in st.things if t.kind == kind and (item is None or getattr(t, "item", None) == item))
+
+    def test_puzzle_cannot_be_skipped_and_can_be_solved(self):
+        g, st = start_stage(2)
+        st.update_solids()
+        rusty = self.thing(st, "chest", "rusty_key").rect.inflate(12, 4)
+        great = self.thing(st, "chest", "great_key").rect.inflate(12, 4)
+        lever = self.thing(st, "lever").rect.inflate(16, 4)
+        self.assertTrue(bfs_reach(st, st.player, lever, st.solids))
+        self.assertFalse(bfs_reach(st, st.player, rusty, st.solids), "gate must block the rusty key")
+        self.assertFalse(bfs_reach(st, st.player, great, st.solids), "cell must block the great key")
+        self.assertTrue(bfs_reach(st, st.player, st.exit.rect, st.solids))
+
+        def use(thing):
+            r = thing.rect
+            st.player.body.x = r.centerx - 5
+            st.player.body.y = r.bottom - 16
+            st.player.body.vx = st.player.body.vy = 0
+            run(g, 2)
+            press_once(g, "interact", 2)
+
+        use(self.thing(st, "exit"))
+        self.assertFalse(st.exit.done, "great door must stay locked without the key")
+        use(st.cell)
+        self.assertFalse(st.cell.done, "cell must stay locked without the rusty key")
+        use(self.thing(st, "lever"))
+        run(g, 180)
+        self.assertGreaterEqual(st.gate.lift, 34)
+        st.update_solids()
+        self.assertTrue(bfs_reach(st, st.player, rusty, st.solids))
+        use(self.thing(st, "chest", "rusty_key"))
+        self.assertIn("key", st.inventory)
+        use(st.cell)
+        self.assertTrue(st.cell.done)
+        st.update_solids()
+        self.assertTrue(bfs_reach(st, st.player, great, st.solids))
+        use(self.thing(st, "chest", "great_key"))
+        self.assertIn("gkey", st.inventory)
+        run(g, 140)
+        use(self.thing(st, "exit"))
+        self.assertTrue(st.exit.done)
+        run(g, 220)
+        self.assertTrue(st.cleared)
+
+
+class TestStage4Lava(unittest.TestCase):
+    def test_portal_reachable_with_real_physics(self):
+        g, st = start_stage(3)
+        px, py = st.portal
+        ok, layers = beam_reach(st, pygame.Rect(px - 10, py - 16, 20, 34), beam=60, chunk=8)
+        self.assertTrue(ok, f"planner stuck after {layers} steps")
+
+    def test_lava_respawns_at_checkpoint(self):
+        g, st = start_stage(3)
+        cp = st.checkpoints[0]
+        p = st.player
+        p.body.x, p.body.y = cp[0], cp[1]
+        run(g, 5)
+        self.assertTrue(cp[2])
+        hp = p.hp
+        p.body.x, p.body.y = 21 * TILE, 14 * TILE + 8   # into the lava
+        run(g, 3)
+        self.assertEqual(p.hp, hp - 1)
+        self.assertAlmostEqual(p.body.x, cp[0], delta=2)
+
+    def test_crumbling_block_falls_and_returns(self):
+        g, st = start_stage(3)
+        c = st.crumbles[0]
+        p = st.player
+        p.body.x, p.body.y = c.x + 2, c.y - 16
+        p.invuln = 99
+        run(g, 40)
+        self.assertIn(c.state, ("fall", "gone"))
+        p.body.x, p.body.y = 62 * TILE, 4 * TILE - 0
+        run(g, 60 * 5)
+        self.assertEqual(c.state, "solid")
+
+
+class TestStage5Boss(unittest.TestCase):
+    def test_shield_phases_and_defeat(self):
+        g, st = start_stage(4)
+        b = st.boss
+        run(g, 200)  # intro
+        self.assertNotEqual(b.state, "intro")
+        # shielded while attacking
+        st.begin_attack("orbs")
+        hp = b.hp
+        self._strike(g, st)
+        self.assertEqual(b.hp, hp, "boss must be shielded while attacking")
+        phases = set()
+        guard = 0
+        while b.state != "dying" and guard < 400:
+            st.projectiles.clear()
+            st.waves.clear()
+            st.pillars.clear()
+            st.enemies.clear()
+            if b.state != "roar":
+                st.start("tired")
+            self._strike(g, st)
+            phases.add(b.phase)
+            guard += 1
+        self.assertEqual(phases, {1, 2, 3})
+        run(g, 60 * 5)
+        self.assertIsInstance(g.scene, scenes.EndingScene)
+
+    def _strike(self, g, st):
+        b, p = st.boss, st.player
+        p.invuln = 99
+        p.body.x = b.x - 26
+        p.body.y = 14 * TILE - 16
+        p.body.vx = p.body.vy = 0
+        p.facing = 1
+        p.attacking = False
+        p.attack_cd = 0
+        press_once(g, "attack", 14)
+
+    def test_boss_speeds_up_with_phase(self):
+        g, st = start_stage(4)
+        b = st.boss
+        m1 = b.speed_mult
+        b.phase = 3
+        self.assertGreater(b.speed_mult, m1)
+
+    def test_every_attack_pattern_runs(self):
+        g, st = start_stage(4)
+        b = st.boss
+        run(g, 200)
+        b.phase = 3
+        for a in ["orbs", "dash", "slam", "pillars", "summon", "meteor"]:
+            st.begin_attack(a)
+            seen_tired = False
+            for _ in range(60 * 6):
+                st.player.invuln = 99
+                run(g, 1)
+                if b.state == "tired" or (b.state not in ("tired",) and b.combo_chain):
+                    seen_tired = True
+                    break
+            self.assertTrue(seen_tired, f"attack {a} never finished")
+            b.combo_chain = 0
+            st.start("idle")
+
+
+def runner_bot(st):
+    """Reactive bot: jumps over ground hazards, slides under trees, slashes bats."""
+    state = {"hold": 0}
+
+    def script(f, game):
+        inp = game.input
+        b = st.player.body
+        ahead = []
+        for o in st.obstacles:
+            if o.alive and o.x + o.w > b.x - 2:
+                ahead.append((o.x - (b.x + b.w), o.kind))
+        for a, bb in st.pits:
+            if bb > b.x:
+                ahead.append((a - (b.x + b.w), "pit"))
+        ahead.sort()
+        sp = st.speed
+        want_down = want_attack = False
+        if ahead:
+            d, k = ahead[0]
+            if k == "log":
+                want_down = d < sp * 0.25
+            elif k == "bat":
+                want_attack = d < 30
+            elif d < sp * 0.17 + 6 and b.on_ground and state["hold"] == 0:
+                state["hold"] = 20
+        if state["hold"] > 0:
+            inp.press("up")
+            state["hold"] -= 1
+        else:
+            inp.release("up")
+        if want_down:
+            inp.press("down")
+        else:
+            inp.release("down")
+        if want_attack and "attack" not in inp.held:
+            inp.press("attack")
+        else:
+            inp.release("attack")
+    return script
+
+
+if __name__ == "__main__":
+    unittest.main()
