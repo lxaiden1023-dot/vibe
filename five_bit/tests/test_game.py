@@ -186,10 +186,11 @@ class TestRanking(unittest.TestCase):
         ko = font.render("목표: 열쇠", (255, 255, 255), 1, (0, 0, 0))
         self.assertGreaterEqual(ko.get_height(), 9)
         self.assertEqual(font.text_width("가나", 2), 2 * font.text_width("가나"))
-        lines = font.wrap(PrisonStage.tip, 60)
+        lines = font.wrap(PrisonStage.tip, 30)
         self.assertGreater(len(lines), 1, "Korean text wraps by pixel width")
         for ln in lines:
-            self.assertLessEqual(font.text_width(ln), 60 * 6)
+            self.assertLessEqual(font.text_width(ln), 30 * 6)
+        self.assertEqual(" ".join(lines), " ".join(PrisonStage.tip.split()))
 
     def test_korean_font_renders_hangul(self):
         from fivebit import textfont
