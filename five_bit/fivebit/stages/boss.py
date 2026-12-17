@@ -12,7 +12,7 @@ from ..settings import (W, H, TILE, CREAM, WHITE, GOLD, RED, DRED, ORANGE, YELLO
                         LAVENDER, MPURPLE, PURPLE, GREY)
 from ..core import TileMap, SOLID, ONEWAY, Camera
 from ..player import Player
-from ..enemies import Bat, Projectile
+from ..enemies import Bat, Projectile, Pickup
 from ..gfx import Background, render_tilemap, vignette
 from .. import art, hud, font
 from .base import Stage
@@ -20,7 +20,8 @@ from .mapgen import Grid
 
 LEGEND = {"#": SOLID, "-": ONEWAY}
 FLOOR = 14 * TILE
-MAX_HP = 24
+MAX_HP = 16
+CHAIN_CHANCE = 0.0   # phase 3 chaining two attacks without a rest (0 = never)
 
 
 def build_map():
@@ -97,7 +98,7 @@ class DemonKing:
 
     @property
     def speed_mult(self):
-        return {1: 1.0, 2: 1.25, 3: 1.5}[self.phase]
+        return {1: 1.0, 2: 1.1, 3: 1.2}[self.phase]
 
     def pose(self):
         s = self.state
@@ -119,9 +120,9 @@ class DemonKing:
 class BossStage(Stage):
     number = 5
     name = "DEMON KING'S CASTLE"
-    goal = "마왕을 쓰러뜨려라"
+    goal = "마왕 쓰러뜨리기"
     music = "boss"
-    tip = "마왕은 공격하는 동안 보호막에 감싸여 있습니다. 지쳤을 때 공격하세요!"
+    tip = "공격을 피하다가 마왕이 지쳐서 멈추면 SPACE로 공격하세요."
 
     def __init__(self, session, audio, options):
         super().__init__(session, audio, options)
@@ -183,14 +184,14 @@ class BossStage(Stage):
             b.vy = -520
         elif a == "pillars":
             self.start("pillars")
-            n = 4 if b.phase == 2 else 6
+            n = 3 if b.phase == 2 else 4
             xs = [self.player.body.cx]
             while len(xs) < n:
                 x = self.rng.uniform(30, W - 30)
                 if all(abs(x - o) > 34 for o in xs):
                     xs.append(x)
             for i, x in enumerate(xs):
-                d = 0.9 / sm + (i * 0.18 if b.phase == 3 else 0)
+                d = 1.25 / sm + (i * 0.25 if b.phase == 3 else 0)
                 self.pillars.append(Pillar(x, d))
             self.audio.play("warn")
         elif a == "summon":
@@ -200,13 +201,13 @@ class BossStage(Stage):
 
     def to_tired(self):
         b = self.boss
-        if b.phase == 3 and b.combo_chain == 0 and self.rng.random() < 0.45:
+        if b.phase == 3 and b.combo_chain == 0 and self.rng.random() < CHAIN_CHANCE:
             b.combo_chain = 1
             self.begin_attack(self.choose_attack())
             return
         b.combo_chain = 0
         self.start("tired")
-        self.fx.text(b.x, b.y - 66, "지쳤다!", GOLD, 1.0)
+        self.fx.text(b.x, b.y - 66, "공격 기회!", GOLD, 1.0)
         self.audio.play("select")
 
     def update_boss(self, dt):
@@ -236,25 +237,25 @@ class BossStage(Stage):
             if b.t < 1.2 and int(b.t * 10) % 2 == 0:
                 self.shake(3)
             if b.t > 1.0:
-                self.show_banner("THE DEMON KING", "마왕이 지쳤을 때만 공격이 통한다!", 2.2)
+                self.show_banner("THE DEMON KING", "마왕이 멈췄을 때만 공격이 통합니다", 2.2)
                 self.start("idle")
         elif st == "idle":
             # drift toward a comfortable distance from the knight
             want = p.cx - b.facing * 110
             want = max(50, min(W - 50, want))
             b.x += max(-60 * sm * dt, min(60 * sm * dt, (want - b.x) * dt * 2))
-            if b.t > max(0.35, 0.9 / sm):
+            if b.t > 1.3 / sm:
                 self.begin_attack(self.choose_attack())
         elif st == "orbs_charge":
-            if b.t > 0.65 / sm:
+            if b.t > 0.85 / sm:
                 self.start("orbs_fire")
-                n = {1: 3, 2: 5, 3: 5}[b.phase]
+                n = {1: 3, 2: 3, 3: 4}[b.phase]
                 spread = 0.22 if n > 3 else 0.3
                 hx, hy = b.x + b.facing * 18, b.y - 56
                 ang = math.atan2(p.cy - hy, p.cx - hx)
                 for i in range(n):
                     a = ang + (i - (n - 1) / 2) * spread
-                    sp = 120 * sm
+                    sp = 95 * sm
                     self.projectiles.append(Projectile(hx, hy, math.cos(a) * sp, math.sin(a) * sp, "orb", 5.0, r=5))
                 self.audio.play("shoot")
         elif st == "orbs_fire":
@@ -266,11 +267,11 @@ class BossStage(Stage):
                     self.to_tired()
         elif st == "dash_prep":
             self.dash_line = b.t
-            if b.t > 0.75 / sm:
+            if b.t > 1.05 / sm:
                 self.start("dash")
                 self.audio.play("slide")
         elif st == "dash":
-            b.x += b.dash_dir * 400 * sm * dt
+            b.x += b.dash_dir * 320 * sm * dt
             if int(b.t * 30) % 2 == 0:
                 self.fx.spray(b.x - b.dash_dir * 14, FLOOR - 4, [DRED, PURPLE], 2, (-30, 30), (-40, -10), 0.4, 50)
             if (b.dash_dir > 0 and b.x > W - 40) or (b.dash_dir < 0 and b.x < 40):
@@ -288,8 +289,9 @@ class BossStage(Stage):
                 b.y = -60
                 self.shadow_x = b.x
         elif st == "slam_hover":
-            self.shadow_x += (p.cx - self.shadow_x) * min(1, dt * 4 * sm)
-            if b.t > 0.9 / sm:
+            if b.t < 0.7:   # tracks the knight, then the shadow stops so you can step away
+                self.shadow_x += (p.cx - self.shadow_x) * min(1, dt * 3)
+            if b.t > 1.25 / sm:
                 b.x = self.shadow_x
                 self.start("slam_down")
                 b.vy = 200
@@ -306,12 +308,12 @@ class BossStage(Stage):
                 self.fx.spray(b.x, FLOOR, [GREY, LAVENDER, CREAM], 24, (-140, 140), (-200, -40), 0.6, 400)
                 self.to_tired()
         elif st == "pillars":
-            if b.t > 1.6 + (0.9 if b.phase == 3 else 0):
+            if b.t > 1.9 + (0.8 if b.phase == 3 else 0):
                 self.to_tired()
         elif st == "summon":
             if 0.5 < b.t and not getattr(self, "_summoned", False):
                 self._summoned = True
-                n = 2 if b.phase == 2 else 3
+                n = 1 if b.phase == 2 else 2
                 for i in range(n):
                     bat = Bat(0, 0)
                     bat.body.x = b.x + (i - 1) * 30
@@ -325,15 +327,15 @@ class BossStage(Stage):
                 self._summoned = False
                 self.to_tired()
         elif st == "meteor":
-            if int(b.t * 8) != int((b.t - dt) * 8) and b.t < 2.2:
-                x = self.rng.uniform(20, W - 20) if self.rng.random() < 0.75 else p.cx
-                self.warnings.append([x, 0.7, 12])
-                m = Projectile(x, -20 - 0.7 * 260, 0, 260, "meteor", 3.0, r=5)
+            if int(b.t * 4) != int((b.t - dt) * 4) and b.t < 2.2:
+                x = self.rng.uniform(20, W - 20) if self.rng.random() < 0.85 else p.cx
+                self.warnings.append([x, 1.0, 12])
+                m = Projectile(x, -20 - 1.0 * 220, 0, 220, "meteor", 3.0, r=5)
                 self.projectiles.append(m)
             if b.t > 2.8:
                 self.to_tired()
         elif st == "tired":
-            dur = {1: 1.8, 2: 1.45, 3: 1.15}[b.phase]
+            dur = {1: 2.6, 2: 2.3, 3: 2.0}[b.phase]
             if b.t > dur:
                 self.start("idle")
         elif st == "roar":
@@ -361,7 +363,7 @@ class BossStage(Stage):
                     self.on_player_hurt()
 
     def spawn_waves(self, x, only_dir):
-        sp = 210 * self.boss.speed_mult
+        sp = 160 * self.boss.speed_mult
         for d in (-1, 1):
             if only_dir and d != only_dir:
                 continue
@@ -415,14 +417,17 @@ class BossStage(Stage):
         self.projectiles.clear()
         self.rage = 1.0
         if n == 2:
-            self.show_banner("PHASE 2", "마왕의 분노가 깨어난다", 2.2)
+            self.show_banner("PHASE 2", "하트를 주우세요! 공격이 조금 빨라집니다", 2.2)
         else:
-            self.show_banner("FINAL PHASE", "순순히 쓰러지지 않을 것이다!", 2.2)
+            self.show_banner("FINAL PHASE", "하트를 주우세요! 조금만 더!", 2.2)
         # shockwave pushes the knight away
         pb = self.player.body
         pb.vx = (1 if pb.cx > b.x else -1) * 220
         pb.vy = -200
         self.fx.ring(b.x, b.y - 26, RED, 4, 80, 0.5)
+        # a heart drops from above at every new phase
+        hx = 60 if b.x > W / 2 else W - 60
+        self.pickups.append(Pickup(hx, 40, "heart"))
 
     # -- frame ---------------------------------------------------------------
     def step(self, dt, inp):
@@ -556,7 +561,7 @@ class BossStage(Stage):
         surf.blit(self.vig, (0, 0))
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 마왕을 쓰러뜨려라")
+        hud.objective(surf, "목표: 마왕 쓰러뜨리기")
         b = self.boss
         if b.state not in ("intro",):
             bw = 260
