@@ -4,6 +4,7 @@ import pygame
 from .settings import W, H, WINDOW_W, WINDOW_H, FPS, TITLE
 from .core import Input
 from .audio import Audio, SilentAudio
+from .ranking import Ranking
 from . import scenes
 
 
@@ -18,6 +19,7 @@ class Game:
         self.input = Input()
         self.audio = SilentAudio() if mute else Audio()
         self.session = scenes.Session()
+        self.ranking = Ranking()
         self.running = True
         self.scene = None
         self.next_scene = None

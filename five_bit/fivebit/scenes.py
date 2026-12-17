@@ -1,11 +1,11 @@
 """Screens: title, how-to-play, options, gameplay (intro/pause/death/clear),
-stage clear, game over and the ending."""
+stage clear, game over, the ending, name entry and the ranking table."""
 import math
 import pygame
 
 from .settings import (W, H, BLACK, NIGHT, PURPLE, LAVENDER, CREAM, GOLD, WHITE, GREY, OUTLINE,
                        RED, DRED)
-from . import font, art, hud, gfx
+from . import font, art, hud, gfx, scoring
 from .stages import STAGES
 from .player import Player
 
@@ -20,6 +20,40 @@ class Session:
         self.total_time = 0.0
         self.deaths = 0
         self.stage_times = []
+        self.results = []      # one dict per cleared stage (see stage_result)
+        self.continues = 0     # retries after a game over / restart
+        self.finished = False  # beat the Demon King
+        self.recorded = False  # already written to the ranking
+
+
+def stage_result(session, stage):
+    """Award the clear bonuses for a finished stage and remember the breakdown."""
+    p = stage.player
+    rows, g = scoring.clear_bonuses(stage.number, stage.time, p.hp, p.hits_taken)
+    gained = session.score - session.stage_start_score
+    session.score += sum(v for _, v in rows)
+    res = {"number": stage.number, "name": stage.name, "time": stage.time, "hits": p.hits_taken,
+           "max_chain": stage.chain.best, "kills": stage.chain.kills, "earned": gained,
+           "bonuses": rows, "grade": g, "score": session.score}
+    session.results.append(res)
+    return res
+
+
+def fmt_time(t):
+    return f"{int(t // 60)}:{int(t % 60):02d}"
+
+
+def finish_run(game):
+    """End of a run (ending or giving up): name entry if it ranks, else the table/title."""
+    s = game.session
+    if s.recorded:
+        game.to_title()
+        return
+    s.recorded = True
+    if game.ranking.rank_for(s.score) is not None:
+        game.switch(NameEntryScene(game))
+    else:
+        game.switch(RankingScene(game, None))
 
 
 class Scene:
@@ -56,7 +90,7 @@ def nav(inp, sel, n, audio):
 
 # ---------------------------------------------------------------------------
 class TitleScene(Scene):
-    ITEMS = ["START", "HOW TO PLAY", "OPTION", "EXIT"]
+    ITEMS = ["START", "RANKING", "HOW TO PLAY", "OPTION", "EXIT"]
 
     def __init__(self, game):
         super().__init__(game)
@@ -87,6 +121,8 @@ class TitleScene(Scene):
             it = self.ITEMS[self.sel]
             if it == "START":
                 self.game.new_game()
+            elif it == "RANKING":
+                self.game.switch(RankingScene(self.game, None, back=self))
             elif it == "HOW TO PLAY":
                 self.game.switch(HowToScene(self.game, self))
             elif it == "OPTION":
@@ -106,7 +142,8 @@ class TitleScene(Scene):
         if not hasattr(self, "logo"):
             self.logo = font.render_logo("5-BIT", 7, (248, 242, 228), (128, 110, 180))
         surf.blit(self.logo, (W // 2 - self.logo.get_width() // 2, 40))
-        menu(surf, self.ITEMS, self.sel, 196, 124, self.t)
+        menu(surf, self.ITEMS, self.sel, 196, 118, self.t, 17)
+        font.draw(surf, f"HI-SCORE {self.game.ranking.high:06d}", W // 2, 10, GOLD, 1, OUTLINE, align="center")
         if int(self.t * 2) % 2 == 0:
             font.draw(surf, "W/S: SELECT   SPACE: CONFIRM", W // 2, H - 10, (170, 160, 200), 1, OUTLINE, align="center")
 
@@ -155,6 +192,15 @@ class HowToScene(Scene):
             ("SLASH", "YOUR SWORD CAN DESTROY MAGIC ORBS!"),
             ("GAME OVER", "YOU CAN RETRY THE CURRENT STAGE."),
         ]),
+        ("SCORE", [
+            ("CHAIN", "KILL QUICKLY IN A ROW: UP TO x5 POINTS"),
+            ("TIME", "BEAT THE PAR TIME FOR A TIME BONUS"),
+            ("HEARTS", "+200 FOR EVERY HEART LEFT AT THE GOAL"),
+            ("NO DAMAGE", "+2000 IF YOU ARE NEVER HIT"),
+            ("GRADE", "S +3000  A +1500  B +500  C 0"),
+            ("ALL CLEAR", "+5000, AND +3000 MORE WITH NO CONTINUE"),
+            ("RANKING", "TOP 10 SCORES ARE SAVED WITH YOUR NAME"),
+        ]),
     ]
 
     def __init__(self, game, back):
@@ -188,10 +234,11 @@ class HowToScene(Scene):
         font.draw(surf, "HOW TO PLAY", W // 2, r.y + 10, LAVENDER, 1, align="center")
         font.draw(surf, title, W // 2, r.y + 22, CREAM, 2, (92, 72, 136), align="center")
         y = r.y + 50
+        gap = 18 if len(rows) <= 6 else 15
         for key, desc in rows:
             font.draw(surf, key, r.x + 22, y, GOLD, 1)
             font.draw(surf, desc, r.x + 112, y, WHITE, 1)
-            y += 18
+            y += gap
         # page dots
         for i in range(len(self.PAGES)):
             col = CREAM if i == self.page else PURPLE
@@ -290,6 +337,7 @@ class GameplayScene(Scene):
                     self.mode = "play"
                 elif self.pause_sel == 1:
                     self.game.session.score = self.game.session.stage_start_score
+                    self.game.session.continues += 1
                     self.game.switch(GameplayScene(self.game, self.index))
                 elif self.pause_sel == 2:
                     self.game.switch(HowToScene(self.game, self))
@@ -312,6 +360,7 @@ class GameplayScene(Scene):
             elif st.cleared:
                 self.mode = "clear"
                 self.clear_t = 0.0
+                self.result = stage_result(self.game.session, st)
         elif self.mode == "dead":
             self.dead_t += dt
             if self.dead_t > 1.6:
@@ -324,7 +373,7 @@ class GameplayScene(Scene):
                 if self.index == len(STAGES) - 1:
                     self.game.switch(EndingScene(self.game), fade_color=(255, 255, 255))
                 else:
-                    self.game.switch(StageClearScene(self.game, self.index, st))
+                    self.game.switch(StageClearScene(self.game, self.index, self.result))
 
     def draw(self, surf):
         st = self.stage
@@ -382,17 +431,21 @@ class _NullInputCls:
 _NullInput = _NullInputCls()
 
 
+GRADE_COL = {"S": (255, 214, 110), "A": (244, 224, 150), "B": (190, 170, 230), "C": (150, 140, 170)}
+
+
 class StageClearScene(Scene):
-    def __init__(self, game, index, stage):
+    def __init__(self, game, index, result):
         super().__init__(game)
         self.index = index
-        s = game.session
-        self.name = stage.name
-        self.time = stage.time
-        self.hp_bonus = stage.player.hp * 100
-        self.time_bonus = max(0, int(900 - stage.time * 5)) // 10 * 10
-        s.score += self.hp_bonus + self.time_bonus
-        self.score = s.score
+        self.res = result
+        par = scoring.PAR_TIME[result["number"]]
+        self.rows = [("TIME", f"{fmt_time(result['time'])}  PAR {fmt_time(par)}"),
+                     ("STAGE POINTS", f"{result['earned']}")]
+        names = {"TIME": "TIME BONUS", "HEARTS": "HEART BONUS", "NO DAMAGE": "NO DAMAGE BONUS"}
+        self.rows += [(names.get(label, "GRADE BONUS"), f"+{v}") for label, v in result["bonuses"]]
+        self.rows.append(("MAX CHAIN", f"x{min(result['max_chain'], scoring.CHAIN_MAX)}"))
+        self.rows.append(("SCORE", f"{result['score']:06d}"))
         self.knight = Player(0, 0)
         game.audio.music(None)
         game.audio.play("clear")
@@ -412,28 +465,28 @@ class StageClearScene(Scene):
             x = (i * 53 + int(self.t * 20)) % W
             y = (i * 37) % 160 + 10
             surf.fill(GREY if i % 3 else CREAM, (x, y, 1, 1))
-        font.draw(surf, f"STAGE {self.index + 1}", W // 2, 30, LAVENDER, 1, align="center")
-        font.draw(surf, "STAGE CLEAR!", W // 2, 44, CREAM, 3, (92, 72, 136), align="center")
-        font.draw(surf, self.name, W // 2, 76, WHITE, 1, align="center")
-        rows = [("TIME", f"{int(self.time // 60)}:{int(self.time % 60):02d}"),
-                ("HEART BONUS", f"+{self.hp_bonus}"),
-                ("TIME BONUS", f"+{self.time_bonus}"),
-                ("SCORE", f"{self.score:06d}")]
-        for i, (a, b) in enumerate(rows):
-            if self.t > 0.3 + i * 0.25:
-                y = 104 + i * 16
-                font.draw(surf, a, 150, y, GOLD if a == "SCORE" else GREY, 1)
-                font.draw(surf, b, 330, y, CREAM if a == "SCORE" else WHITE, 1, align="right")
+        font.draw(surf, f"STAGE {self.index + 1}", W // 2, 18, LAVENDER, 1, align="center")
+        font.draw(surf, "STAGE CLEAR!", W // 2, 30, CREAM, 3, (92, 72, 136), align="center")
+        font.draw(surf, self.res["name"], W // 2, 58, WHITE, 1, align="center")
+        for i, (a, b) in enumerate(self.rows):
+            if self.t > 0.3 + i * 0.18:
+                y = 76 + i * 12
+                last = a == "SCORE"
+                font.draw(surf, a, 96, y, GOLD if last else GREY, 1)
+                font.draw(surf, b, 300, y, CREAM if last else WHITE, 1, align="right")
+        if self.t > 0.3 + len(self.rows) * 0.18:
+            g = self.res["grade"]
+            font.draw(surf, "GRADE", 370, 80, LAVENDER, 1, align="center")
+            font.draw(surf, g, 370, 94, GRADE_COL[g], 7, (92, 72, 136), align="center")
         nxt = STAGES[self.index + 1]
-        font.draw(surf, "NEXT", W // 2, 184, LAVENDER, 1, align="center")
-        font.draw(surf, f"STAGE {self.index + 2}  {nxt.name}", W // 2, 196, WHITE, 1, align="center")
+        font.draw(surf, f"NEXT: STAGE {self.index + 2}  {nxt.name}", W // 2, 196, LAVENDER, 1, align="center")
         surf.blit(gfx.brick_floor(W, 30), (0, H - 30))
         k = self.knight
         k.body.x = (self.t * 60) % (W + 40) - 20
         k.body.y = H - 30 - 16
         k.draw(surf, 0, 0)
         if self.t > 0.8 and int(self.t * 3) % 2 == 0:
-            font.draw(surf, "PRESS SPACE TO CONTINUE", W // 2, 214, CREAM, 1, OUTLINE, align="center")
+            font.draw(surf, "PRESS SPACE TO CONTINUE", W // 2, 212, CREAM, 1, OUTLINE, align="center")
 
 
 class GameOverScene(Scene):
@@ -448,11 +501,13 @@ class GameOverScene(Scene):
         self.sel = nav(inp, self.sel, 2, self.game.audio)
         if self.t > 0.6 and (inp.hit("confirm") or inp.hit("attack")):
             self.game.audio.play("select")
+            s = self.game.session
             if self.sel == 0:
-                self.game.session.score = self.game.session.stage_start_score
+                s.score = s.stage_start_score
+                s.continues += 1
                 self.game.switch(GameplayScene(self.game, self.index))
             else:
-                self.game.to_title()
+                finish_run(self.game)
 
     def draw(self, surf):
         surf.fill((10, 4, 10))
@@ -465,7 +520,13 @@ class GameOverScene(Scene):
         big = pygame.transform.scale(s, (s.get_width() * 4, s.get_height() * 4))
         surf.blit(big, (W // 2 - big.get_width() // 2, 104 + int(math.sin(self.t * 2) * 2)))
         font.draw(surf, f"STAGE {self.index + 1} - {STAGES[self.index].name}", W // 2, 140, GREY, 1, align="center")
-        menu(surf, ["RETRY STAGE", "TITLE"], self.sel, 196, 164, self.t, 20, 1)
+        s = self.game.session
+        font.draw(surf, f"SCORE {s.score:06d}", W // 2, 151, CREAM, 1, align="center")
+        menu(surf, ["RETRY STAGE", "GIVE UP"], self.sel, 196, 170, self.t, 20, 1)
+        if self.sel == 0:
+            font.draw(surf, f"RETRY RESETS SCORE TO {s.stage_start_score:06d}", W // 2, 216, GREY, 1, align="center")
+        else:
+            font.draw(surf, "END THE RUN AND ENTER THE RANKING", W // 2, 216, GREY, 1, align="center")
 
 
 class EndingScene(Scene):
@@ -488,7 +549,14 @@ class EndingScene(Scene):
         self.floor = gfx.brick_floor(W, 30, 9)
         game.audio.music("ending")
         s = game.session
-        self.final = s.score + 2000
+        s.finished = True
+        self.stage_bonus = sum(v for _, v in s.results[-1]["bonuses"]) if s.results else 0
+        self.bonuses = scoring.final_bonuses(s.continues)
+        s.score += sum(v for _, v in self.bonuses)
+        self.final = s.score
+        self.rank = game.ranking.rank_for(self.final)
+        grades = [r["grade"] for r in s.results]
+        self.grades = "".join(grades)
 
     def update(self, dt, inp):
         super().update(dt, inp)
@@ -502,7 +570,7 @@ class EndingScene(Scene):
             k.body.vx = 0
         if self.t > 4 and (inp.hit("confirm") or inp.hit("attack")):
             self.game.audio.play("select")
-            self.game.to_title()
+            finish_run(self.game)
 
     def draw(self, surf):
         # dawn sky
@@ -538,8 +606,150 @@ class EndingScene(Scene):
         s = self.game.session
         if self.t > 5:
             tt = s.total_time
-            font.draw(surf, f"FINAL SCORE {self.final:06d}   TIME {int(tt // 60)}:{int(tt % 60):02d}   FALLS {s.deaths}",
-                      W // 2, 140, GOLD, 1, OUTLINE, align="center")
-            font.draw(surf, "THANK YOU FOR PLAYING 5-BIT!", W // 2, 156, CREAM, 1, OUTLINE, align="center")
+            panel = pygame.Surface((W - 60, 48), pygame.SRCALPHA)
+            panel.fill((10, 8, 18, 190))
+            surf.blit(panel, (30, 130))
+            parts = [f"BOSS CLEAR +{self.stage_bonus}"] + [f"{a} +{v}" for a, v in self.bonuses]
+            font.draw(surf, "   ".join(parts), W // 2, 136, WHITE, 1, OUTLINE, align="center")
+            font.draw(surf, f"FINAL SCORE {self.final:06d}   TIME {fmt_time(tt)}   GRADES {self.grades}",
+                      W // 2, 148, GOLD, 1, OUTLINE, align="center")
+            if self.rank is not None and int(self.t * 3) % 2 == 0:
+                font.draw(surf, f"NEW RECORD! RANK {self.rank}", W // 2, 160, (255, 214, 110), 1, OUTLINE,
+                          align="center")
+            font.draw(surf, "THANK YOU FOR PLAYING 5-BIT!", W // 2, 172, CREAM, 1, OUTLINE, align="center")
         if self.t > 4 and int(self.t * 2) % 2 == 0:
             font.draw(surf, "PRESS SPACE", W // 2, H - 44, WHITE, 1, OUTLINE, align="center")
+
+
+# ---------------------------------------------------------------------------
+NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?"
+
+
+class NameEntryScene(Scene):
+    """Three-letter arcade name entry for a score that made the top 10."""
+
+    def __init__(self, game):
+        super().__init__(game)
+        s = game.session
+        self.score = s.score
+        self.rank = game.ranking.rank_for(s.score)
+        name = game.ranking.last_name
+        self.letters = [NAME_CHARS.index(c) if c in NAME_CHARS else 0 for c in name.ljust(3, "A")[:3]]
+        self.cursor = 0
+        self.stars_surf, _ = gfx.starfield(W, H, 60, 31)
+        game.audio.music("title")
+
+    @property
+    def name(self):
+        return "".join(NAME_CHARS[i] for i in self.letters)
+
+    def update(self, dt, inp):
+        super().update(dt, inp)
+        n = len(NAME_CHARS)
+        if inp.hit("up"):
+            self.letters[self.cursor] = (self.letters[self.cursor] + 1) % n
+            self.game.audio.play("move")
+        if inp.hit("down"):
+            self.letters[self.cursor] = (self.letters[self.cursor] - 1) % n
+            self.game.audio.play("move")
+        if inp.hit("left") or inp.hit("back"):
+            self.cursor = max(0, self.cursor - 1)
+            self.game.audio.play("move")
+        if inp.hit("right"):
+            self.cursor = min(3, self.cursor + 1)
+            self.game.audio.play("move")
+        if self.t > 0.4 and (inp.hit("confirm") or inp.hit("attack")):
+            self.game.audio.play("select")
+            if self.cursor < 3:
+                self.cursor += 1
+            else:
+                self.submit()
+
+    def submit(self):
+        s = self.game.session
+        stage = len(STAGES) if s.finished else s.stage_index + 1
+        rank = self.game.ranking.add(self.name, self.score, stage, s.finished, s.total_time)
+        self.game.switch(RankingScene(self.game, rank))
+
+    def draw(self, surf):
+        surf.fill((8, 6, 14))
+        surf.blit(self.stars_surf, (0, 0))
+        r = pygame.Rect(90, 30, W - 180, 196)
+        hud.frame(surf, r, (10, 8, 18, 240))
+        font.draw(surf, "NEW HIGH SCORE!", W // 2, r.y + 12, GOLD, 2, (92, 72, 136), align="center")
+        font.draw(surf, f"RANK {self.rank}    SCORE {self.score:06d}", W // 2, r.y + 36, CREAM, 1, align="center")
+        font.draw(surf, "ENTER YOUR NAME", W // 2, r.y + 54, LAVENDER, 1, align="center")
+        x0 = W // 2 - 66
+        for i in range(3):
+            x = x0 + i * 38
+            sel = i == self.cursor
+            col = MENU_SEL if sel else WHITE
+            font.draw(surf, NAME_CHARS[self.letters[i]], x + 12, r.y + 76, col, 4, OUTLINE, align="center")
+            surf.fill(col if (not sel or int(self.t * 4) % 2 == 0) else (60, 50, 80), (x, r.y + 110, 24, 2))
+            if sel:
+                pygame.draw.polygon(surf, col, [(x + 12, r.y + 66), (x + 7, r.y + 71), (x + 17, r.y + 71)])
+                pygame.draw.polygon(surf, col, [(x + 12, r.y + 120), (x + 7, r.y + 115), (x + 17, r.y + 115)])
+        ok = self.cursor == 3
+        font.draw(surf, "OK", x0 + 3 * 38 + 12, r.y + 84, MENU_SEL if ok else GREY, 2, OUTLINE, align="center")
+        if ok:
+            surf.fill(MENU_SEL, (x0 + 3 * 38 + 2, r.y + 110, 20, 2))
+        font.draw(surf, "W/S: LETTER   A/D: MOVE   SPACE: NEXT / OK", W // 2, r.bottom - 34, GREY, 1, align="center")
+        font.draw(surf, "ESC: BACK", W // 2, r.bottom - 22, GREY, 1, align="center")
+
+
+class RankingScene(Scene):
+    """Top-10 table. `highlight` is the 1-based rank just entered (or None)."""
+
+    def __init__(self, game, highlight, back=None):
+        super().__init__(game)
+        self.highlight = highlight
+        self.back = back
+        self.stars_surf, _ = gfx.starfield(W, H, 60, 53)
+        if back is None:
+            game.audio.music("title")
+
+    def update(self, dt, inp):
+        super().update(dt, inp)
+        if self.t > 0.2 and (inp.hit("confirm") or inp.hit("attack") or inp.hit("back")):
+            self.game.audio.play("select")
+            if self.back is not None:
+                self.game.switch(self.back)
+            else:
+                self.game.to_title()
+
+    def draw(self, surf):
+        if isinstance(self.back, TitleScene):
+            self.back.t = self.t
+            draw_title_backdrop(surf, self.back)
+        else:
+            surf.fill((8, 6, 14))
+            surf.blit(self.stars_surf, (0, 0))
+        r = pygame.Rect(40, 12, W - 80, H - 30)
+        hud.frame(surf, r, (10, 8, 18, 240))
+        font.draw(surf, "RANKING", W // 2, r.y + 10, CREAM, 2, (92, 72, 136), align="center")
+        cols = [(r.x + 18, "RANK", "left"), (r.x + 64, "NAME", "left"), (r.x + 160, "SCORE", "right"),
+                (r.x + 216, "STAGE", "right"), (r.x + 260, "TIME", "right"), (r.right - 16, "DATE", "right")]
+        y = r.y + 34
+        for x, label, al in cols:
+            font.draw(surf, label, x, y, LAVENDER, 1, align=al)
+        surf.fill(PURPLE, (r.x + 14, y + 10, r.w - 28, 1))
+        entries = self.game.ranking.entries
+        if not entries:
+            font.draw(surf, "NO RECORDS YET - BE THE FIRST!", W // 2, r.y + 110, GREY, 1, align="center")
+        for i, e in enumerate(entries):
+            y = r.y + 50 + i * 15
+            hi = self.highlight == i + 1
+            if hi:
+                if int(self.t * 4) % 2 == 0:
+                    surf.fill((60, 46, 92), (r.x + 12, y - 3, r.w - 24, 13))
+                col = MENU_SEL
+            else:
+                col = GOLD if i == 0 else (WHITE if i < 3 else (200, 192, 220))
+            vals = [f"{i + 1:>2}", e["name"], f"{e['score']:06d}",
+                    "CLEAR" if e["clear"] else f"{e['stage']}/5", fmt_time(e["time"]), e["date"][2:]]
+            for (x, _, al), v in zip(cols, vals):
+                font.draw(surf, v, x, y, col, 1, align=al)
+            if i == 0:
+                surf.blit(art.sprite("skull"), (r.x + 34, y - 1))
+        if self.t > 0.4 and int(self.t * 2) % 2 == 0:
+            font.draw(surf, "PRESS SPACE", W // 2, r.bottom - 12, CREAM, 1, OUTLINE, align="center")

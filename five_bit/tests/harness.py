@@ -4,19 +4,29 @@ import sys
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+# never touch the player's real ranking file from tests
+import tempfile  # noqa: E402
+os.environ["FIVEBIT_DATA_DIR"] = tempfile.mkdtemp(prefix="fivebit-test-")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pygame  # noqa: E402
 
 from fivebit.game import Game  # noqa: E402
 from fivebit import scenes  # noqa: E402
+from fivebit.ranking import Ranking  # noqa: E402
 
 DT = 1 / 60
 
 
 def make_game(stage=None, mute=True):
     g = Game(start_stage=stage, mute=mute)
+    g.ranking = fresh_ranking()
     return g
+
+
+def fresh_ranking():
+    """An empty ranking stored in its own temporary folder."""
+    return Ranking(os.path.join(tempfile.mkdtemp(prefix="fivebit-rank-"), "ranking.json"))
 
 
 def run(game, frames, script=None):

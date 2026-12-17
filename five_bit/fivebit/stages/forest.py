@@ -266,7 +266,7 @@ class ForestStage(Stage):
                 o.alive = False
                 self.audio.play("kill")
                 self.fx.burst(r.centerx, r.centery, [WHITE, LAVENDER, PURPLE], 14, 110, 0.5)
-                self.add_score(150, r.centerx, r.y - 8)
+                self.add_kill(150, r.centerx, r.y - 8)
                 self.hitstop = 0.04
                 continue
             if not o.used and hb.colliderect(r):

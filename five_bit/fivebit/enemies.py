@@ -67,7 +67,7 @@ class Enemy:
         b = self.body
         stage.fx.burst(b.cx, b.cy, [WHITE, LILAC, LAVENDER, MPURPLE, CREAM], 22, 140, 0.7, 250, (1, 3))
         stage.fx.ring(b.cx, b.cy, CREAM, 2, 20, 0.3)
-        stage.add_score(self.score, b.cx, b.y - 4)
+        stage.add_kill(self.score, b.cx, b.y - 4)
         stage.on_enemy_killed(self)
 
     def update(self, dt, stage):
@@ -369,7 +369,7 @@ class Ghost(Enemy):
         stage.audio.play("kill")
         b = self.body
         stage.fx.burst(b.cx, b.cy, [WHITE, LILAC, LAVENDER], 18, 90, 0.6, -40)
-        stage.add_score(self.score, b.cx, b.y - 4)
+        stage.add_kill(self.score, b.cx, b.y - 4)
 
     def frame(self):
         return art.sprite("ghost")[int(self.anim * 4) % 2]

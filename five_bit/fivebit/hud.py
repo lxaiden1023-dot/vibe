@@ -32,6 +32,12 @@ def score(surf, value, x=W - 8, y=8):
     font.draw(surf, f"SCORE {value:06d}", x, y, CREAM, 1, OUTLINE, align="right")
 
 
+def chain(surf, mult, frac, x=W - 8, y=18):
+    col = (244, 224, 150) if mult < 5 else (255, 150, 110)
+    font.draw(surf, f"CHAIN x{mult}", x, y, col, 1, OUTLINE, align="right")
+    bar(surf, x - 44, y + 10, 44, 2, frac, col, border=OUTLINE)
+
+
 def bar(surf, x, y, w, h, frac, col, back=(30, 22, 44), border=CREAM):
     pygame.draw.rect(surf, OUTLINE, (x - 1, y - 1, w + 2, h + 2))
     pygame.draw.rect(surf, back, (x, y, w, h))
