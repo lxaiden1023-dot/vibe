@@ -7,7 +7,7 @@ import pygame
 from ..settings import W, H, TILE, WHITE, GOLD, RED, OUTLINE, YELLOW
 from ..core import TileMap, SOLID, ONEWAY, SPIKE, Camera
 from ..player import Player
-from ..enemies import ENEMY_TYPES
+from ..enemies import ENEMY_TYPES, Cultist
 from ..gfx import Background, render_tilemap, vignette
 from .. import art, hud, font
 from .base import Stage
@@ -71,6 +71,9 @@ class CastleStage(Stage):
                 self.enemies.append(ENEMY_TYPES[ch](x, y))
             elif ch == "k":
                 self.candles.append((x * TILE + 6, (y + 1) * TILE - 10))
+        for e in self.enemies:
+            if not isinstance(e, Cultist):         # monsters that hit by touching: half a heart
+                e.contact_dmg = 0.5
         self.total = sum(1 for e in self.enemies if e.counted)
         self.camera = Camera(self.tmap.pw, self.tmap.ph)
         self.camera.snap(self.player.body.cx, self.player.body.cy)
