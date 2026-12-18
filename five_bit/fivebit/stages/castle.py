@@ -53,7 +53,7 @@ def build_map():
 class CastleStage(Stage):
     number = 1
     name = "ABANDONED CASTLE"
-    goal = "몬스터 모두 처치"
+    goal = "몬스터 전부 쓰러뜨리기. 말은 안 통하네"
     music = "castle"
     tip = "A/D 이동, W 점프, SPACE 공격 (3번 연속: 콤보), S 슬라이딩"
 
@@ -88,13 +88,13 @@ class CastleStage(Stage):
         left = self.remaining
         if not self.first_kill:
             self.first_kill = True
-            self.show_message(["SPACE 3번 연속: 3연타 콤보",
-                               "3번째 공격은 2배 피해"], "팁", 4.0)
+            self.show_message(["SPACE 3번 연속: 3연타",
+                               "세 번째가 제일 아파"], "팁", 4.0)
         if left == 0:
             self.show_banner("ALL CLEAR!", None, 2.4)
             self.clear_t = 2.2
         elif left <= 3:
-            self.fx.text(self.player.body.cx, self.player.body.y - 18, f"{left}마리 남음!", GOLD, 1.2)
+            self.fx.text(self.player.body.cx, self.player.body.y - 18, f"{left}마리 남았어", GOLD, 1.2)
 
     def step(self, dt, inp):
         p = self.player
@@ -159,7 +159,7 @@ class CastleStage(Stage):
                 pygame.draw.polygon(surf, RED, [(ax, ay), (ax - 5 * d, ay - 4), (ax - 5 * d, ay + 4)])
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 몬스터 모두 처치")
+        hud.objective(surf, "목표: 몬스터 전부 쓰러뜨리기")
         left = self.remaining
         s = art.sprite("skull")
         surf.blit(s, (8, 39))

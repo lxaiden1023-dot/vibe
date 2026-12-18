@@ -38,7 +38,7 @@ class Obstacle:
 class ForestStage(Stage):
     number = 2
     name = "CURSED FOREST"
-    goal = "숲 끝까지 달리기"
+    goal = "일단 숲 끝까지 도망치기"
     music = "forest"
     tip = "자동으로 달립니다. W 점프, S 누르고 있기: 슬라이딩, SPACE 박쥐 공격"
 
@@ -412,7 +412,7 @@ class ForestStage(Stage):
             pygame.draw.rect(surf, DRED, (0, 0, W, H), 2)
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 숲 끝까지 달리기")
+        hud.objective(surf, "목표: 숲 끝까지 도망치기")
         bx, by, bw = 120, 42, 240
         hud.bar(surf, bx, by, bw, 4, self.progress(), LAVENDER)
         sk = art.sprite("skull")

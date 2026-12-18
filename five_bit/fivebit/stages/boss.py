@@ -38,8 +38,8 @@ REACH = 62                 # how far from under the king a slash still lands
 LANE = 120                 # charge lanes: centre +- LANE
 
 ATTACKS = ["orbs", "slam", "breath", "charge", "pillars", "meteor"]
-HINTS = {"slam": "W 점프!", "breath": "S 숙이기!", "charge": "옆으로 피하기!",
-         "pillars": "빨간 원 피하기!", "meteor": "그림자 피하기!", "orbs": "옆으로 피하기!"}
+HINTS = {"slam": "뛰어! (W)", "breath": "숙여, 머리 타겠어 (S)", "charge": "정면은 안 돼!",
+         "pillars": "빨간 원은 밟지 말고", "meteor": "그림자 밑은 위험해", "orbs": "옆으로, 옆으로"}
 
 
 def depth_scale(z):
@@ -217,7 +217,7 @@ class DemonKing:
 class BossStage(Stage):
     number = 5
     name = "DEMON KING'S CASTLE"
-    goal = "마왕 쓰러뜨리기"
+    goal = "마왕 쓰러뜨리기 (어쩌다 보니)"
     music = "boss"
     tip = "A/D 피하기, W 점프, S 숙이기, 마왕이 멈추면 아래로 가서 SPACE 공격"
 
@@ -327,7 +327,7 @@ class BossStage(Stage):
             return
         b.combo_chain = 0
         self.start("tired")
-        self.fx.text(b.x, HORIZON - 90, "공격 기회!", GOLD, 1.0)
+        self.fx.text(b.x, HORIZON - 90, "...지쳤나?", GOLD, 1.0)
         self.audio.play("select")
 
     def update_boss(self, dt):
@@ -354,7 +354,7 @@ class BossStage(Stage):
             if b.t < 1.2 and int(b.t * 10) % 2 == 0:
                 self.shake(3)
             if b.t > 1.0:
-                self.show_banner("THE DEMON KING", "마왕이 무릎 꿇으면 아래로 가서 SPACE 공격", 2.4)
+                self.show_banner("THE DEMON KING", "무릎 꿇을 때가 기회야. 아래로 가서 SPACE", 2.4)
                 self.start("idle")
         elif st == "idle":
             want = W / 2 + (k.x - W / 2) * 0.45      # drift to roughly face the knight
@@ -580,9 +580,9 @@ class BossStage(Stage):
         self.orbs.clear()
         self.rage = 1.0
         if n == 2:
-            self.show_banner("PHASE 2", "하트를 주우세요! 공격이 조금 빨라집니다", 2.2)
+            self.show_banner("PHASE 2", "하트는 챙기고... 저쪽도 화났네", 2.2)
         else:
-            self.show_banner("FINAL PHASE", "하트를 주우세요! 조금만 더!", 2.2)
+            self.show_banner("FINAL PHASE", "조금만 버티면 돼. 아마도", 2.2)
         bx, by = self.boss_feet()
         self.fx.ring(*self.boss_chest(), RED, 4, 90, 0.5)
         # a heart drops on the side away from the knight
@@ -872,7 +872,7 @@ class BossStage(Stage):
         surf.blit(self.vig, (0, 0))
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 마왕 쓰러뜨리기")
+        hud.objective(surf, "목표: 마왕 쓰러뜨리기 (어쩌다 보니)")
         b = self.boss
         k = self.knight
         if b.state != "intro":
@@ -883,7 +883,7 @@ class BossStage(Stage):
             for f in (0.65, 0.33):
                 surf.fill(OUTLINE, (bx + int(bw * f), by, 1, 5))
         if b.vulnerable:
-            font.draw(surf, "지금 공격하세요!", W // 2, 48, GOLD, 1, OUTLINE, align="center")
+            font.draw(surf, "지금 아니면 없어!", W // 2, 48, GOLD, 1, OUTLINE, align="center")
             if abs(k.x - b.x) > REACH and int(self.time * 4) % 2 == 0:   # arrow toward the king
                 d = 1 if b.x > k.x else -1
                 ax, ay = int(k.x + d * 26), PLANE - 30

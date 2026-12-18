@@ -247,6 +247,11 @@ class TestScenes(unittest.TestCase):
         # start the game
         g.scene.sel = 0
         press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.OpeningScene)    # the rib-bone opening
+        run(g, 60 * 7)
+        self.assertIsInstance(g.scene, scenes.OpeningScene)    # waits for the player
+        self.assertTrue(g.scene.slammed)
+        press_once(g, "confirm", 30)
         self.assertIsInstance(g.scene, scenes.GameplayScene)
         self.assertEqual(g.scene.index, 0)
 

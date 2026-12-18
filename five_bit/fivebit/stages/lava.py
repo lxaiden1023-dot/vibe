@@ -94,9 +94,9 @@ class Rock:
 class LavaStage(Stage):
     number = 4
     name = "LAVA CAVERN"
-    goal = "용암을 건너 포털까지"
+    goal = "포털까지 가기. 발밑 조심"
     music = "lava"
-    tip = "W 점프 (길게 누르면 더 높이). 무너지는 다리는 빨리 건너세요."
+    tip = "W 점프 (길게 누르면 더 높이). 무너지는 다리에선 멈추지 마"
 
     def __init__(self, session, audio, options):
         super().__init__(session, audio, options)
@@ -237,7 +237,7 @@ class LavaStage(Stage):
                 self.spawn = (cp[0], cp[1])
                 self.audio.play("checkpoint")
                 self.fx.burst(cp[0] + 4, cp[1] - 6, [CREAM, GOLD, WHITE], 16, 80, 0.6)
-                self.fx.text(cp[0] + 4, cp[1] - 24, "체크포인트", GOLD, 1.2)
+                self.fx.text(cp[0] + 4, cp[1] - 24, "휴, 여기까진 왔네", GOLD, 1.2)
                 self.add_score(100)
 
         # fireballs leaping out of the lava
