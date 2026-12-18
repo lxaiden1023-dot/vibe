@@ -302,6 +302,10 @@ class TestScenes(unittest.TestCase):
         self.assertGreaterEqual(s.score, 5000 + 3000, "ALL CLEAR + NO CONTINUE bonuses")
         run(g, 400)
         press_once(g, "confirm", 40)
+        # the first press only skips to the end of the ending (both lines, crown and score shown)
+        self.assertIsInstance(g.scene, scenes.EndingScene)
+        self.assertTrue(g.scene.crown_landed)
+        press_once(g, "confirm", 40)
         # an empty table means any score ranks: enter a name
         self.assertIsInstance(g.scene, scenes.NameEntryScene)
         type_keys(g, key=pygame.K_DELETE)

@@ -646,11 +646,15 @@ def draw_crown(surf, cx, bottom, crooked=True):
 
 
 class EndingScene(Scene):
-    CROWN_T = 7.4          # the crown drops onto the new king's head
-    LINES = [
-        "누가 이겼냐고 묻길래 손을 들었을 뿐인데.",
-        "일단은... 마왕인 척해 보자.",
+    # the ending plays in beats: walk in, first line, the crown drops, a pause, second line, score
+    WALK_SPEED = 60
+    CROWN_T = 5.0          # the crown drops onto the new king's head
+    LINES = [              # (text, time it starts to fade in)
+        ("누가 이겼냐고 묻길래 손을 들었을 뿐인데.", 1.6),
+        ("일단은... 마왕인 척해 보자.", 7.0),
     ]
+    PANEL_T = 9.5          # score panel
+    FADE = 0.9
 
     def __init__(self, game):
         super().__init__(game)
@@ -677,16 +681,22 @@ class EndingScene(Scene):
         k.anim += dt
         k.body.on_ground = True
         if k.body.x < W // 2 - 5:
-            k.body.x += 34 * dt
-            k.body.vx = 34
+            k.body.x += self.WALK_SPEED * dt
+            k.body.vx = self.WALK_SPEED
         else:
             k.body.vx = 0
         if not self.crown_landed and self.t > self.CROWN_T + 0.45:
             self.crown_landed = True
             self.game.audio.play("clank")
-        if self.t > 4 and (inp.hit("confirm") or inp.hit("attack")):
-            self.game.audio.play("select")
-            finish_run(self.game)
+        if self.t > 0.5 and (inp.hit("confirm") or inp.hit("attack")):
+            if self.t < self.PANEL_T + 0.5:
+                # first press: skip to the end of the scene (crown on, both lines and the score shown)
+                self.t = self.PANEL_T + 0.5
+                k.body.x = W // 2 - 5
+                self.crown_landed = True
+            else:
+                self.game.audio.play("select")
+                finish_run(self.game)
 
     def draw(self, surf):
         # dawn sky
@@ -722,14 +732,14 @@ class EndingScene(Scene):
                 bounce = -2 if ft < 0.55 else 0
                 draw_crown(surf, int(k.body.cx) + 1, head + 1 + bounce)
         font.draw(surf, "THE END", W // 2, 18, CREAM, 3, (92, 72, 136), align="center")
-        y = 54
-        shown = int(self.t * 1.4)
-        for i, ln in enumerate(self.LINES):
-            if i < shown:
-                font.draw(surf, ln, W // 2, y, WHITE, 1, OUTLINE, align="center")
-            y += 12
+        for i, (ln, start) in enumerate(self.LINES):
+            a = (self.t - start) / self.FADE
+            if a > 0:
+                img = font.render(ln, WHITE, 1, OUTLINE)
+                img.set_alpha(int(255 * min(1.0, a)))
+                surf.blit(img, (W // 2 - img.get_width() // 2, 56 + i * 22))
         s = self.game.session
-        if self.t > 5:
+        if self.t > self.PANEL_T:
             tt = s.total_time
             panel = pygame.Surface((W - 60, 56), pygame.SRCALPHA)
             panel.fill((10, 8, 18, 190))
@@ -742,7 +752,7 @@ class EndingScene(Scene):
                 font.draw(surf, f"NEW RECORD! RANK {self.rank}", W // 2, 167, (255, 214, 110), 1, OUTLINE,
                           align="center")
             font.draw(surf, "5-BIT를 플레이해 주셔서 감사합니다!", W // 2, 179, CREAM, 1, OUTLINE, align="center")
-        if self.t > 4 and int(self.t * 2) % 2 == 0:
+        if self.t > self.PANEL_T + 0.5 and int(self.t * 2) % 2 == 0:
             font.draw(surf, "SPACE 키를 누르세요", W // 2, 202, WHITE, 1, OUTLINE, align="center")
 
 
