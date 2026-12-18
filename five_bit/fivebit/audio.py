@@ -3,12 +3,14 @@
 Everything is generated at runtime so the project has no binary assets.
 If the audio device is unavailable the game silently runs without sound.
 """
+import os
 import random
 from array import array
 
 import pygame
 
 RATE = 22050
+SFX_DIR = os.path.join(os.path.dirname(__file__), "assets", "sfx")
 
 
 class Audio:
@@ -100,6 +102,21 @@ class Audio:
             "clear": self._to_sound(self._seq([T(523, 523, 0.1), T(659, 659, 0.1), T(784, 784, 0.1), T(1046, 1046, 0.35)]), 0.25),
             "speed": self._to_sound(T(300, 900, 0.3, "square", duty=0.25), 0.18),
         }
+        self._load_custom_sfx()
+
+    def _load_custom_sfx(self):
+        """A file assets/sfx/<name>.wav (or .ogg) replaces the built-in sound of that name."""
+        if not os.path.isdir(SFX_DIR):
+            return
+        for fn in os.listdir(SFX_DIR):
+            name, ext = os.path.splitext(fn)
+            if ext.lower() in (".wav", ".ogg") and name in self.sounds:
+                try:
+                    snd = pygame.mixer.Sound(os.path.join(SFX_DIR, fn))
+                    snd.set_volume(0.6)
+                    self.sounds[name] = snd
+                except Exception:
+                    pass      # a broken file keeps the built-in sound
 
     def play(self, name):
         if not (self.enabled and self.sfx_on):
