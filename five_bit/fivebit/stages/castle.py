@@ -52,7 +52,7 @@ def build_map():
 
 class CastleStage(Stage):
     number = 1
-    name = "ABANDONED CASTLE"
+    name = "WRONG DOOR"
     goal = "몬스터 전부 쓰러뜨리기. 말은 안 통하네"
     music = "castle"
     tip = "A/D 이동, W 점프, SPACE 공격 (3번 연속: 콤보), S 슬라이딩"

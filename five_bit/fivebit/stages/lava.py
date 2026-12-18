@@ -93,7 +93,7 @@ class Rock:
 
 class LavaStage(Stage):
     number = 4
-    name = "LAVA CAVERN"
+    name = "HOT FLOOR"
     goal = "포털까지 가기. 발밑 조심"
     music = "lava"
     tip = "W 점프 (길게 누르면 더 높이). 무너지는 다리에선 멈추지 마"

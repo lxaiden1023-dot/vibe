@@ -216,7 +216,7 @@ class DemonKing:
 
 class BossStage(Stage):
     number = 5
-    name = "DEMON KING'S CASTLE"
+    name = "THE THRONE"
     goal = "마왕 쓰러뜨리기 (어쩌다 보니)"
     music = "boss"
     tip = "A/D 피하기, W 점프, S 숙이기, 마왕이 멈추면 아래로 가서 SPACE 공격"

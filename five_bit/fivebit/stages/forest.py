@@ -37,7 +37,7 @@ class Obstacle:
 
 class ForestStage(Stage):
     number = 2
-    name = "CURSED FOREST"
+    name = "RUN, BONES, RUN"
     goal = "일단 숲 끝까지 도망치기"
     music = "forest"
     tip = "자동으로 달립니다. W 점프, S 누르고 있기: 슬라이딩, SPACE 박쥐 공격"
