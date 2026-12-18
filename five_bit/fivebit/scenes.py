@@ -475,7 +475,7 @@ class GameplayScene(Scene):
         st.draw(surf)
         if self.mode == "intro":
             dim = pygame.Surface((W, H), pygame.SRCALPHA)
-            dim.fill((6, 4, 12, 200))
+            dim.fill((6, 4, 12, 120))
             surf.blit(dim, (0, 0))
             k = min(1.0, self.t * 3)
             r = pygame.Rect(60, 70, W - 120, 120)

@@ -127,7 +127,6 @@ class PrisonStage(Stage):
         self.light_tiny = light_texture(22)
         self.dark = pygame.Surface((W, H), pygame.SRCALPHA)
         self.mini = None
-        self.show_message(["E: 조사하기 (표지판, 레버, 상자, 문)", "W/S: 사다리   발판 위에서 S: 내려가기"], "조작", 4.5)
 
     # -- solids --------------------------------------------------------------
     def update_solids(self):

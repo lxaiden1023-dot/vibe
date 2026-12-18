@@ -49,17 +49,22 @@ def objective(surf, text, x=8, y=27, color=GOLD):
     font.draw(surf, text, x, y, color, 1, OUTLINE)
 
 
-def message_box(surf, lines, title=None, top=False):
-    h = 16 + len(lines) * 12 + (12 if title else 0)
-    r = pygame.Rect(40, 40 if top else H - h - 12, W - 80, h)
-    frame(surf, r)
-    y = r.y + 7
-    if title:
-        font.draw(surf, title, r.x + 10, y, GOLD, 1)
-        y += 13
-    for ln in lines:
-        font.draw(surf, ln, r.x + 10, y, WHITE, 1)
-        y += 12
+def message_box(surf, lines, title=None, top=False, alpha=1.0):
+    """A small see-through note, only as wide as its text, so the play area stays visible."""
+    rows = ([(title, GOLD)] if title else []) + [(ln, WHITE) for ln in lines]
+    w = max(font.text_width(t) for t, _ in rows) + 14
+    h = 8 + len(rows) * 11
+    r = pygame.Rect(W // 2 - w // 2, 34 if top else H - h - 6, w, h)
+    box = pygame.Surface(r.size, pygame.SRCALPHA)
+    box.fill((10, 8, 18, int(150 * alpha)))
+    pygame.draw.rect(box, (200, 190, 230, int(110 * alpha)), box.get_rect(), 1)
+    surf.blit(box, r.topleft)
+    y = r.y + 5
+    for text, col in rows:
+        img = font.render(text, col, 1, OUTLINE)
+        img.set_alpha(int(255 * alpha))
+        surf.blit(img, (W // 2 - img.get_width() // 2, y))
+        y += 11
 
 
 def big_banner(surf, text, sub=None, y=100, color=CREAM, t=1.0):

@@ -185,7 +185,10 @@ class Stage:
                 hud.big_banner(surf, txt, sub, 92)
         if self.message:
             lines, title, t = self.message
-            hud.message_box(surf, lines, title, getattr(self, "message_top", False))
+            top = getattr(self, "message_top", None)
+            if top is None:              # keep the note on the other half of the screen from the player
+                top = self.player.body.cy - self.camera.iy > H * 0.55
+            hud.message_box(surf, lines, title, top, min(1.0, t / 0.3))
 
     def draw_hud_extra(self, surf):
         pass
