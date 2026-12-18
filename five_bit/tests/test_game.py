@@ -21,6 +21,7 @@ from fivebit.stages.forest import ForestStage  # noqa: E402
 from fivebit.stages.prison import PrisonStage  # noqa: E402
 from fivebit.stages.lava import LavaStage  # noqa: E402
 from fivebit.stages.boss import BossStage, MAX_HP  # noqa: E402
+from fivebit.stages import boss as boss_mod  # noqa: E402
 
 
 def type_keys(game, text=None, compose=None, key=None, frames=1):
@@ -245,6 +246,11 @@ class TestScenes(unittest.TestCase):
         self.assertIsInstance(g.scene, scenes.TitleScene)
         # start the game
         g.scene.sel = 0
+        press_once(g, "confirm", 30)
+        self.assertIsInstance(g.scene, scenes.OpeningScene)    # the rib-bone opening
+        run(g, 60 * 7)
+        self.assertIsInstance(g.scene, scenes.OpeningScene)    # waits for the player
+        self.assertTrue(g.scene.slammed)
         press_once(g, "confirm", 30)
         self.assertIsInstance(g.scene, scenes.GameplayScene)
         self.assertEqual(g.scene.index, 0)
@@ -571,27 +577,39 @@ class TestStage4Lava(unittest.TestCase):
 
 
 class TestStage5Boss(unittest.TestCase):
-    def test_shield_phases_and_defeat(self):
+    """The boss is a behind-the-knight duel: dodge each attack, strike when he kneels."""
+
+    def _calm(self, st):
+        st.orbs.clear(); st.waves.clear(); st.breaths.clear()
+        st.pillars.clear(); st.meteors.clear()
+
+    def _strike(self, g, st):
+        st.player.invuln = 99
+        st.knight.x = st.boss.x
+        press_once(g, "attack", 14)
+
+    def test_view_is_different_from_the_side_stages(self):
+        g, st = start_stage(4)
+        self.assertIsNone(getattr(st, "tmap", None), "no side-view tile map")
+        self.assertTrue(hasattr(st, "knight") and hasattr(st.knight, "ducking"))
+        self.assertLess(boss_mod.project(boss_mod.W / 2 + 100, 0)[0] - boss_mod.W / 2,
+                        boss_mod.project(boss_mod.W / 2 + 100, 1)[0] - boss_mod.W / 2,
+                        "things far away are drawn closer to the centre")
+
+    def test_shield_phases_hearts_and_defeat(self):
         g, st = start_stage(4)
         b = st.boss
         run(g, 200)  # intro
         self.assertNotEqual(b.state, "intro")
-        # shielded while attacking
         st.begin_attack("orbs")
         hp = b.hp
         self._strike(g, st)
         self.assertEqual(b.hp, hp, "boss must be shielded while attacking")
-        phases = set()
-        guard = 0
+        phases, guard = set(), 0
         while b.state != "dying" and guard < 400:
-            st.projectiles.clear()
-            st.waves.clear()
-            st.pillars.clear()
-            st.enemies.clear()
+            self._calm(st)
             if b.state != "roar":
                 st.start("tired")
-                b.y, b.vy = 14 * TILE, 0.0   # land him if he was mid-leap
-                st.shadow_x = None
             self._strike(g, st)
             phases.add(b.phase)
             guard += 1
@@ -599,16 +617,73 @@ class TestStage5Boss(unittest.TestCase):
         run(g, 60 * 5)
         self.assertIsInstance(g.scene, scenes.EndingScene)
 
-    def _strike(self, g, st):
-        b, p = st.boss, st.player
-        p.invuln = 99
-        p.body.x = b.x - 26
-        p.body.y = 14 * TILE - 16
-        p.body.vx = p.body.vy = 0
-        p.facing = 1
-        p.attacking = False
-        p.attack_cd = 0
-        press_once(g, "attack", 14)
+    def test_phase_change_drops_a_heart(self):
+        g, st = start_stage(4)
+        run(g, 200)
+        st.player.hp = 3
+        st.phase_up(2)
+        self.assertEqual(len(st.hearts), 1)
+        st.knight.x = st.hearts[0].px
+        run(g, 90)
+        self.assertEqual(st.player.hp, 4)
+
+    def test_each_attack_has_its_own_escape(self):
+        def trial(attack, act=None, move_to=None):
+            g, st = start_stage(4)
+            run(g, 200)
+            st.start("idle")
+            st.player.hp = 5
+            st.knight.x = boss_mod.W / 2 + 40
+            st.begin_attack(attack)
+            hits = 0
+            for f in range(60 * 6):
+                inp = g.input
+                inp.begin_frame()
+                if move_to is not None:
+                    tx = move_to(st)
+                    if tx is not None and abs(tx - st.knight.x) > 4:
+                        inp.press("right" if tx > st.knight.x else "left")
+                    else:
+                        inp.release("right"); inp.release("left")
+                if act:
+                    act(st, inp)
+                before = st.player.hp
+                g.step(DT)
+                hits += before - st.player.hp
+                st.player.invuln = 0          # count every hit
+                if st.boss.state == "tired":
+                    break
+            self.assertEqual(st.boss.state, "tired", attack)
+            return hits
+
+        W = boss_mod.W
+        # standing still gets hit
+        self.assertGreater(trial("slam"), 0)
+        self.assertGreater(trial("breath"), 0)
+        self.assertGreater(trial("charge"), 0)
+
+        def jump(st, inp):
+            for wv in st.waves:
+                if wv.t >= 0 and 0.12 < (1 - wv.z) * wv.dur < 0.2 and st.knight.on_ground:
+                    inp.press("up"); return
+            inp.release("up")
+
+        def duck(st, inp):
+            b = st.boss
+            if st.breaths or (b.state == "breath_prep" and b.t > 0.8):
+                inp.press("down")
+            else:
+                inp.release("down")
+
+        def other_side(st):
+            b = st.boss
+            if b.state in ("charge_prep", "charge"):
+                return W / 2 - b.side * 120
+            return None
+
+        self.assertEqual(trial("slam", act=jump), 0, "jump clears the shockwave")
+        self.assertEqual(trial("breath", act=duck), 0, "ducking avoids the flame breath")
+        self.assertEqual(trial("charge", move_to=other_side), 0, "the other side avoids the charge")
 
     def test_boss_speeds_up_with_phase(self):
         g, st = start_stage(4)
@@ -617,23 +692,69 @@ class TestStage5Boss(unittest.TestCase):
         b.phase = 3
         self.assertGreater(b.speed_mult, m1)
 
-    def test_every_attack_pattern_runs(self):
+    def test_every_attack_pattern_finishes(self):
         g, st = start_stage(4)
         b = st.boss
         run(g, 200)
         b.phase = 3
-        for a in ["orbs", "dash", "slam", "pillars", "summon", "meteor"]:
+        for a in boss_mod.ATTACKS:
             st.begin_attack(a)
-            seen_tired = False
-            for _ in range(60 * 6):
+            for _ in range(60 * 8):
                 st.player.invuln = 99
                 run(g, 1)
-                if b.state == "tired" or (b.state not in ("tired",) and b.combo_chain):
-                    seen_tired = True
+                if b.state == "tired":
                     break
-            self.assertTrue(seen_tired, f"attack {a} never finished")
-            b.combo_chain = 0
+            self.assertEqual(b.state, "tired", f"attack {a} never finished")
             st.start("idle")
+
+    def test_bot_beats_the_boss(self):
+        """A bot that uses the intended dodge for each attack wins on several seeds."""
+        for seed in range(4):
+            g, st = start_stage(4)
+            st.rng.seed(seed)
+            won = False
+            for f in range(60 * 150):
+                g.input.begin_frame()
+                boss_bot(st, g.input)
+                g.step(DT)
+                if st.player.dead:
+                    break
+                if st.cleared:
+                    won = True
+                    break
+            self.assertTrue(won, f"seed {seed}: bot lost (hp {st.player.hp}, boss {st.boss.hp})")
+
+
+def boss_bot(st, inp):
+    """Plays the boss duel the way the hints say."""
+    W = boss_mod.W
+    k, b = st.knight, st.boss
+    for a in ("left", "right", "up", "down", "attack"):
+        inp.release(a)
+    danger = [o.px for o in st.orbs if o.z > 0.35]
+    danger += [p.px for p in st.pillars]
+    danger += [m.px for m in st.meteors]
+    target = None
+    if b.state in ("charge_prep", "charge"):
+        target = W / 2 - b.side * 120
+    elif b.vulnerable:
+        target = b.x
+    elif any(abs(x - k.x) < 34 for x in danger):
+        cands = [x for x in range(boss_mod.KX_MIN, boss_mod.KX_MAX + 1, 8)
+                 if all(abs(x - d) > 40 for d in danger)]
+        if cands:
+            target = min(cands, key=lambda x: abs(x - k.x))
+    elif st.hearts:
+        target = st.hearts[0].px
+    if target is not None and abs(target - k.x) > 4:
+        inp.press("right" if target > k.x else "left")
+    for wv in st.waves:
+        if wv.t >= 0 and 0.12 < (1 - wv.z) * wv.dur < 0.2 and k.on_ground:
+            inp.press("up")
+    if st.breaths or (b.state == "breath_prep" and b.t > 0.8):
+        inp.press("down")
+    if b.vulnerable and abs(b.x - k.x) < boss_mod.REACH - 10 and not k.slashing:
+        inp.press("attack")
 
 
 def runner_bot(st):

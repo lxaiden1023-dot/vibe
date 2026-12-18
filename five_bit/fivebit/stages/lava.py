@@ -93,10 +93,10 @@ class Rock:
 
 class LavaStage(Stage):
     number = 4
-    name = "LAVA CAVERN"
-    goal = "용암을 건너 포털에 도착하라"
+    name = "HOT FLOOR"
+    goal = "포털까지 가기. 발밑 조심"
     music = "lava"
-    tip = "타이밍을 맞춰 점프하세요. 무너지는 다리는 기다려 주지 않습니다!"
+    tip = "W 점프 (길게 누르면 더 높이). 무너지는 다리에선 멈추지 마"
 
     def __init__(self, session, audio, options):
         super().__init__(session, audio, options)
@@ -237,7 +237,7 @@ class LavaStage(Stage):
                 self.spawn = (cp[0], cp[1])
                 self.audio.play("checkpoint")
                 self.fx.burst(cp[0] + 4, cp[1] - 6, [CREAM, GOLD, WHITE], 16, 80, 0.6)
-                self.fx.text(cp[0] + 4, cp[1] - 24, "체크포인트", GOLD, 1.2)
+                self.fx.text(cp[0] + 4, cp[1] - 24, "휴, 여기까진 왔네", GOLD, 1.2)
                 self.add_score(100)
 
         # fireballs leaping out of the lava
@@ -303,7 +303,7 @@ class LavaStage(Stage):
         if self.won_t is None and pygame.Rect(px - 10, py - 16, 20, 34).colliderect(b.rect):
             self.won_t = 1.4
             p.locked = True
-            self.show_banner("SURVIVED!", "뜨거운 열기를 뒤로하고 빠져나왔다", 2.0)
+            self.show_banner("SURVIVED!", None, 2.0)
             self.add_score(1000)
             self.add_score(max(0, 500 - self.deaths * 100))
             self.audio.play("checkpoint")
@@ -397,7 +397,7 @@ class LavaStage(Stage):
         surf.blit(t, (0, H - 40))
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 용암 건너편 포털에 도착하라")
+        hud.objective(surf, "목표: 포털까지 가기")
         got = sum(1 for c in self.checkpoints if c[2])
         font.draw(surf, f"FLAGS {got}/{len(self.checkpoints)}", 8, 39, CREAM, 1, OUTLINE)
         bx, bw = 120, 240

@@ -23,16 +23,15 @@ CHESTS = {
     (13, 4): "treasure",
 }
 SIGNS = {
-    (4, 7): ["지하 감옥에 온 것을 환영한다, 죄수여.", "3번 감방 너머의 거대한 문이 출구다.",
-             "간수의 열쇠들은 아래층 어딘가에 숨겨져 있다..."],
-    (22, 7): ["3번 감방 - 간수의 금고.", "자물쇠가 낡고 녹슬어 있다..."],
-    (5, 15): ["이 레버를 당기면", "동쪽 창고의 창살문이 올라간다."],
+    (4, 7): ["1. 아래층에서 녹슨 열쇠 찾기", "2. 감방을 열고 큰 열쇠 얻기", "3. 오른쪽 끝 큰 문 열기"],
+    (22, 7): ["감방 문: 녹슨 열쇠가 있어야 열릴 듯"],
+    (5, 15): ["E: 레버 당기기", "창고 창살문이 열린다고 써 있네"],
 }
 OBJECTIVES = [
-    ("rusty", "녹슨 열쇠를 찾아라"),
-    ("cell", "녹슨 열쇠로 3번 감방을 열어라"),
-    ("great", "3번 감방에서 대형 열쇠를 얻어라"),
-    ("exit", "거대한 문을 열고 탈출하라"),
+    ("rusty", "녹슨 열쇠 찾기"),
+    ("cell", "녹슨 열쇠로 감방 열기"),
+    ("great", "감방에서 큰 열쇠 얻기"),
+    ("exit", "큰 문 열고 탈출"),
 ]
 
 
@@ -77,8 +76,8 @@ class Thing:
 
 class PrisonStage(Stage):
     number = 3
-    name = "UNDERGROUND PRISON"
-    goal = "열쇠를 찾아 감옥에서 탈출하라"
+    name = "CAUGHT"
+    goal = "결국 잡혔네. 열쇠 찾아서 탈출"
     music = "prison"
     tip = "E: 조사하기, W/S: 사다리 오르내리기, 발판 위에서 S: 아래로 내려가기"
 
@@ -128,7 +127,7 @@ class PrisonStage(Stage):
         self.light_tiny = light_texture(22)
         self.dark = pygame.Surface((W, H), pygame.SRCALPHA)
         self.mini = None
-        self.show_message(["이곳은 어둡다...", "탐험하고 표지판을 읽어 보자. E 키로 조사할 수 있다."], "지하 감옥", 4.5)
+        self.show_message(["E: 조사하기 (표지판, 레버, 상자, 문)", "W/S: 사다리   발판 위에서 S: 내려가기"], "조작", 4.5)
 
     # -- solids --------------------------------------------------------------
     def update_solids(self):
@@ -143,19 +142,19 @@ class PrisonStage(Stage):
         for key, text in OBJECTIVES:
             if key not in self.flags:
                 return text
-        return "탈출하라!"
+        return "탈출... 한 거 맞지?"
 
     # -- interaction ---------------------------------------------------------
     def interact(self, t):
         if t.kind == "sign":
-            self.show_message(t.text, "표지판", 4.0)
+            self.show_message(t.text, "안내", 4.0)
             self.audio.play("move")
         elif t.kind == "lever" and not t.done:
             t.done = True
             self.audio.play("lever")
             self.gate.opening = True
             self.focus = [self.gate.x + 8, self.gate.y + 24, 2.2]
-            self.show_message(["*철컥*  어딘가에서 창살문이 덜컹거리며 열린다..."], None, 3.0)
+            self.show_message(["어디선가 철컥 소리가..."], None, 3.0)
             self.add_score(100, t.x + 5, t.y - 6)
         elif t.kind == "chest" and not t.done:
             t.done = True
@@ -167,14 +166,14 @@ class PrisonStage(Stage):
                 self.inventory.add("key")
                 self.flags.add("rusty")
                 self.audio.play("key")
-                self.show_banner("RUSTY KEY", "낡은 감방을 열 수 있을 것 같다...", 2.2)
+                self.show_banner("RUSTY KEY", "이걸로 감방 문을 열 수 있겠어", 2.2)
                 self.add_score(300, cx, cy)
             elif item == "great_key":
                 self.inventory.discard("key")
                 self.inventory.add("gkey")
                 self.flags.add("great")
                 self.audio.play("key")
-                self.show_banner("GREAT KEY", "이제 거대한 문을 찾아라!", 2.2)
+                self.show_banner("GREAT KEY", "오른쪽 끝 큰 문으로 가자", 2.2)
                 self.add_score(500, cx, cy)
             elif item == "heart":
                 self.pickups.append(Pickup(cx, cy, "heart"))
@@ -190,26 +189,26 @@ class PrisonStage(Stage):
                 self.inventory.discard("key")
                 self.flags.add("cell")
                 self.audio.play("door")
-                self.show_message(["녹슨 열쇠가 돌아간다... 3번 감방이 열렸다!"], None, 2.5)
+                self.show_message(["열쇠가 맞았어. 오늘 운 좋은데?"], None, 2.5)
                 self.fx.burst(t.x + 8, t.y + 16, [GREY, LGREY, ORANGE], 16, 80, 0.5)
                 self.add_score(200, t.x + 8, t.y - 6)
             else:
                 self.audio.play("clank")
-                self.show_message(["잠겨 있다. 자물쇠가 녹으로 뒤덮여 있다.", "녹슨 열쇠라면 맞을지도..."], "3번 감방", 3.0)
+                self.show_message(["잠겼네. 녹슨 열쇠가 필요해"], "감방", 3.0)
         elif t.kind == "exit" and not t.done:
             if "gkey" in self.inventory:
                 t.done = True
                 self.flags.add("exit")
                 self.audio.play("door")
                 self.inventory.discard("gkey")
-                self.show_banner("ESCAPED!", "문 너머로 빛이 쏟아져 들어온다", 2.5)
+                self.show_banner("ESCAPED!", "탈출... 한 거 맞지?", 2.5)
                 self.add_score(1000)
                 self.add_score(max(0, int(600 - self.time * 2)))
                 self.exit_t = 2.2
                 self.player.locked = True
             else:
                 self.audio.play("clank")
-                self.show_message(["거대한 문. 커다란 황금 자물쇠로 잠겨 있다.", "간수의 대형 열쇠로만 열 수 있다."], "거대한 문", 3.5)
+                self.show_message(["꿈쩍도 안 해. 큰 열쇠가 필요해"], "큰 문", 3.5)
 
     # -- update --------------------------------------------------------------
     def step(self, dt, inp):

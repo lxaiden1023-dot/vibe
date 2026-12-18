@@ -1,4 +1,7 @@
 """The skull knight: movement, jumping, sliding, ladders, sword combos."""
+import math
+import random
+
 import pygame
 
 from .settings import (RUN_SPEED, RUN_ACCEL, RUN_DECEL, AIR_ACCEL, JUMP_SPEED, JUMP_CUT,
@@ -45,6 +48,10 @@ class Player:
         self.landed = False
         self.blink_t = 2.0
         self.just_jumped = False
+        # purely cosmetic: a skeleton that can't quite hold itself together
+        self.idle_t = 0.0          # standing still -> looks around nervously
+        self.wobble = 0.0          # wobbles after a hard landing
+        self.loose_bones = []      # [x, y, vx, vy, t] bones knocked loose by a hit
 
     # -- helpers -------------------------------------------------------------
     def sfx(self, name):
@@ -114,6 +121,8 @@ class Player:
         self.body.vx = d * knock
         self.body.vy = -170
         self.sfx("hurt")
+        b = self.body
+        self.loose_bones.append([b.cx, b.y + 6, -d * random.uniform(30, 70), -190.0, 0.0])
         if self.hp <= 0:
             self.hp = 0
             self.dead = True
@@ -136,6 +145,8 @@ class Player:
         if self.blink_t < -0.12:
             self.blink_t = 2.5 + (self.anim * 7.3) % 2
         self.just_jumped = False
+        self.wobble = max(0.0, self.wobble - dt)
+        self._update_bones(dt)
 
         if self.dead:
             b.vx *= 0.9
@@ -237,8 +248,37 @@ class Player:
             b.vy += GRAVITY * 0.9 * dt  # fast fall
 
         was_ground = b.on_ground
+        fall_speed = b.vy
         move_body(b, dt, tmap, solids, platforms)
         self.landed = b.on_ground and not was_ground
+        if self.landed and fall_speed > 330 and mode != "runner":
+            self.wobble = 0.32
+        still = (b.on_ground and abs(b.vx) < 5 and ax == 0 and not self.attacking
+                 and not self.sliding and mode != "runner")
+        self.idle_t = self.idle_t + dt if still else 0.0
+
+    def _update_bones(self, dt):
+        """A loose bone flies off, then hurries back to its owner."""
+        b = self.body
+        for bone in self.loose_bones:
+            bone[4] += dt
+            if bone[4] < 0.45:
+                bone[3] += 700 * dt
+                bone[0] += bone[2] * dt
+                bone[1] += bone[3] * dt
+            else:
+                k = min(1.0, 9 * dt)
+                bone[0] += (b.cx - bone[0]) * k
+                bone[1] += (b.y + 6 - bone[1]) * k
+        self.loose_bones = [bn for bn in self.loose_bones
+                            if bn[4] < 1.3 and (bn[4] < 0.5 or abs(bn[0] - b.cx) + abs(bn[1] - b.y - 6) > 3)]
+
+    def look_dir(self):
+        """Standing still for a while, the skeleton glances behind itself."""
+        if self.idle_t < 3.0 or self.dead:
+            return 1
+        ph = (self.idle_t - 3.0) % 5.0
+        return -1 if (0.4 < ph < 1.0 or 1.6 < ph < 2.1) else 1
 
     def _ground_kind(self, tmap):
         if tmap is None:
@@ -344,8 +384,22 @@ class Player:
                 ang = c["end"]
         return surf, hand, ang
 
+    def draw_bones(self, surf, camx, camy):
+        for x, y, _, _, t in self.loose_bones:
+            a = t * 18
+            dx, dy = math.cos(a) * 3, math.sin(a) * 3
+            x, y = x - camx, y - camy
+            ends = ((x - dx, y - dy), (x + dx, y + dy))
+            pygame.draw.line(surf, (20, 14, 30), (int(x - dx), int(y - dy)), (int(x + dx), int(y + dy)), 3)
+            for px, py in ends:
+                surf.fill((20, 14, 30), (int(px) - 1, int(py) - 1, 4, 4))
+            pygame.draw.line(surf, WHITE, (int(x - dx), int(y - dy)), (int(x + dx), int(y + dy)))
+            for px, py in ends:
+                surf.fill(WHITE, (int(px), int(py), 2, 2))
+
     def draw(self, surf, camx, camy):
         b = self.body
+        self.draw_bones(surf, camx, camy)
         if self.invuln > 0 and not self.dead and int(self.invuln * 14) % 2 == 0 and self.flash <= 0:
             return
         sprite, hand, ang = self._pose()
@@ -353,7 +407,10 @@ class Player:
         feet = int(round(b.bottom)) - camy
         cx = int(round(b.cx)) - camx
         anchor = 9 if not self.sliding else 7
-        if self.facing > 0:
+        facing = self.facing * self.look_dir()
+        if self.wobble > 0:
+            cx += (1 if int(self.wobble * 30) % 2 else -1) if self.wobble < 0.24 else 0
+        if facing > 0:
             x = cx - anchor
             img = sprite
             hx = x + hand[0]
@@ -364,7 +421,7 @@ class Player:
         y = feet - sh
         hy = y + hand[1]
         if self.dead:
-            img = pygame.transform.rotate(img, -90 * self.facing)
+            img = pygame.transform.rotate(img, -90 * facing)
             surf.blit(img, (x, feet - img.get_height()))
             return
         # slash trail behind the sword
@@ -381,8 +438,14 @@ class Player:
                                col, WHITE)
         if self.flash > 0:
             img = art.tinted(img, RED if self.hp < self.max_hp else WHITE)
+        if self.wobble > 0.24:
+            # squashed for a moment by the landing
+            img = pygame.transform.scale(img, (sw + 2, sh - 2))
+            x -= 1
+            y += 2
+            hy += 2
         surf.blit(img, (x, y))
         if not self.sliding:
-            art.draw_sword(surf, hx, hy, ang, self.facing, glow=self.attacking)
+            art.draw_sword(surf, hx, hy, ang, facing, glow=self.attacking)
         else:
-            art.draw_sword(surf, hx, hy, ang, self.facing, length=9)
+            art.draw_sword(surf, hx, hy, ang, facing, length=9)

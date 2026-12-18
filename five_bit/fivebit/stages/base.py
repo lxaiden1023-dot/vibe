@@ -175,8 +175,9 @@ class Stage:
         hud.score(surf, self.session.score)
         if self.chain.count >= 2:
             hud.chain(surf, self.chain.mult, self.chain.timer / scoring.CHAIN_WINDOW)
-        font.draw(surf, f"STAGE {self.number}", W // 2, 6, LAVENDER, 1, OUTLINE, align="center")
-        font.draw(surf, self.name, W // 2, 15, WHITE, 1, OUTLINE, align="center")
+        if getattr(self, "show_title", True):
+            font.draw(surf, f"STAGE {self.number}", W // 2, 6, LAVENDER, 1, OUTLINE, align="center")
+            font.draw(surf, self.name, W // 2, 15, WHITE, 1, OUTLINE, align="center")
         self.draw_hud_extra(surf)
         if self.banner:
             txt, sub, t = self.banner
@@ -184,7 +185,7 @@ class Stage:
                 hud.big_banner(surf, txt, sub, 92)
         if self.message:
             lines, title, t = self.message
-            hud.message_box(surf, lines, title)
+            hud.message_box(surf, lines, title, getattr(self, "message_top", False))
 
     def draw_hud_extra(self, surf):
         pass

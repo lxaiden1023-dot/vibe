@@ -43,7 +43,7 @@ class Game:
 
     def new_game(self):
         self.session = scenes.Session()
-        self.switch(scenes.GameplayScene(self, 0))
+        self.switch(scenes.OpeningScene(self))
 
     def to_title(self):
         self.switch(scenes.TitleScene(self))

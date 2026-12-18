@@ -169,6 +169,100 @@ def draw_title_backdrop(surf, sc):
 
 
 # ---------------------------------------------------------------------------
+class OpeningScene(Scene):
+    """A rib bone rolls into the Demon King's castle, the skeleton follows, the door slams."""
+    LINES = [
+        "굴러간 갈비뼈 하나 주우러 들어왔을 뿐인데.",
+        "여기 주인이 마왕이라고?",
+        "뼈는 찾았는데, 나가는 길을 못 찾겠어.",
+    ]
+    FLOOR_Y = H - 34
+    DOOR_X = W - 150 + 64          # centre of the tower door
+    SLAM_T = 6.2
+
+    def __init__(self, game):
+        super().__init__(game)
+        self.stars_surf, _ = gfx.starfield(W, 150, 40, 41)
+        self.mount = gfx.mountains(W + 40, 56, 21, (34, 26, 52), 8)
+        self.tower = pygame.transform.scale_by(gfx.castle_tower(), 2)
+        self.floor = gfx.brick_floor(W, 34, 7)
+        self.knight = Player(-60, 0)
+        self.slammed = False
+        self.shake = 0.0
+        game.audio.music("title")
+
+    def bone_x(self):
+        return min(self.DOOR_X, -10 + self.t * 150)
+
+    def update(self, dt, inp):
+        super().update(dt, inp)
+        k = self.knight
+        k.anim += dt
+        k.body.on_ground = True
+        if self.t > 0.9 and k.body.x < self.DOOR_X + 10:
+            k.body.x += 105 * dt          # scrambling after the bone
+            k.body.vx = 105
+            k.facing = 1
+        else:
+            k.body.vx = 0
+        if not self.slammed and self.t > self.SLAM_T:
+            self.slammed = True
+            self.shake = 0.35
+            self.game.audio.play("door")
+        self.shake = max(0.0, self.shake - dt)
+        if self.t > 0.6 and (inp.hit("confirm") or inp.hit("attack")):
+            self.game.audio.play("select")
+            self.game.switch(GameplayScene(self.game, 0))
+
+    def draw(self, surf):
+        surf.fill((14, 10, 26))
+        surf.blit(self.stars_surf, (0, 0))
+        pygame.draw.circle(surf, (236, 226, 240), (282, 34), 14)
+        pygame.draw.circle(surf, (14, 10, 26), (288, 30), 12)
+        ox = int(math.sin(self.t * 60) * 3 * self.shake / 0.35)
+        surf.blit(self.mount, (-20 + ox, self.FLOOR_Y - 56))
+        tx = W - 150 + ox
+        surf.blit(self.tower, (tx, self.FLOOR_Y - 192))
+        door = pygame.Rect(tx + 50, self.FLOOR_Y - 42, 28, 42)
+        if self.slammed:
+            pygame.draw.circle(surf, (70, 42, 30), (door.centerx, door.y + 2), 14)
+            surf.fill((70, 42, 30), door)
+            for x in range(door.x + 4, door.right, 6):
+                surf.fill((44, 26, 20), (x, door.y - 8, 1, door.h + 8))
+            surf.fill(GOLD, (door.centerx + 5, door.y + 22, 2, 2))
+        else:
+            # warm light spilling out of the open door
+            pygame.draw.circle(surf, (120, 40, 40), (door.centerx, door.y + 2), 14)
+            surf.fill((120, 40, 40), door)
+        surf.blit(self.floor, (ox, self.FLOOR_Y))
+        # the runaway rib bone
+        if self.bone_x() < self.DOOR_X - 4:
+            bx, by = int(self.bone_x()), self.FLOOR_Y - 5
+            a = self.t * 14
+            for i in range(-2, 3):
+                x = bx + int(math.cos(a) * i * 2)
+                y = by + int(math.sin(a) * i * 2) - (1 if abs(i) == 2 else 0)
+                surf.fill(OUTLINE, (x - 1, y - 1, 4, 4))
+            for i in range(-2, 3):
+                x = bx + int(math.cos(a) * i * 2)
+                y = by + int(math.sin(a) * i * 2) - (1 if abs(i) == 2 else 0)
+                surf.fill(CREAM, (x, y, 2, 2))
+        k = self.knight
+        if k.body.x < self.DOOR_X - 10:
+            k.body.y = self.FLOOR_Y - 16
+            k.draw(surf, -ox, 0)
+            if 2.0 < self.t < 2.8:
+                font.draw(surf, "?!", int(k.body.cx) + ox, int(k.body.y) - 14, WHITE, 1, OUTLINE,
+                          align="center")
+        # narration, one line at a time
+        for i, ln in enumerate(self.LINES):
+            appear = 1.2 + i * 1.8
+            if self.t > appear:
+                font.draw(surf, ln, 24, 30 + i * 16, CREAM if i < 2 else WHITE, 1, OUTLINE)
+        if self.t > self.SLAM_T + 0.6 and int(self.t * 2) % 2 == 0:
+            font.draw(surf, "SPACE", W // 2, H - 14, CREAM, 1, OUTLINE, align="center")
+
+
 class HowToScene(Scene):
     PAGES = [
         ("CONTROLS", [
@@ -184,7 +278,7 @@ class HowToScene(Scene):
             ("2 FOREST", "러너: 점프와 슬라이딩으로 빨라지는 숲 통과"),
             ("3 PRISON", "퍼즐: 어둠 속에서 열쇠를 찾아 탈출"),
             ("4 LAVA", "플랫폼: 용암 위를 정확한 점프로 건너기"),
-            ("5 THRONE", "보스: 공격을 피하고 마왕이 지쳤을 때 공격"),
+            ("5 THRONE", "보스: 공격을 피하고 마왕이 무릎 꿇으면 공격"),
         ]),
         ("TIPS", [
             ("HEARTS", "하트는 5개. 몬스터가 가끔 하트를 떨어뜨림"),
@@ -530,15 +624,32 @@ class GameOverScene(Scene):
             font.draw(surf, "게임을 끝내고 랭킹에 기록합니다", W // 2, 216, GREY, 1, align="center")
 
 
+def draw_crown(surf, cx, bottom, crooked=True):
+    """A small gold crown; crooked, it slumps one pixel lower every three columns."""
+    shape = ["#...#...#",
+             "##.###.##",
+             "#########",
+             "#########"]
+    cells = [(x, len(shape) - y, row[x]) for y, row in enumerate(shape) for x in range(9)]
+    for col_pass in (0, 1):
+        for x, up, ch in cells:
+            if ch != "#":
+                continue
+            px = cx - 4 + x
+            py = bottom - up + (x // 3 if crooked else 0)
+            if col_pass == 0:
+                surf.fill(OUTLINE, (px - 1, py - 1, 3, 3))
+            else:
+                shine = up == len(shape) or (up == 2 and x % 2)
+                surf.fill((255, 230, 120) if shine else GOLD, (px, py, 1, 1))
+    surf.fill(RED, (cx, bottom - 2 + (1 if crooked else 0), 1, 1))
+
+
 class EndingScene(Scene):
+    CROWN_T = 7.4          # the crown drops onto the new king's head
     LINES = [
-        "마왕이 쓰러졌다.",
-        "",
-        "저주받은 땅 위로",
-        "백 년 만에 처음으로 새벽이 밝아 온다.",
-        "",
-        "작은 해골 기사는 칼을 거두고",
-        "떠오르는 해를 향해 걸어간다.",
+        "누가 이겼냐고 묻길래 손을 들었을 뿐인데.",
+        "일단은... 마왕인 척해 보자.",
     ]
 
     def __init__(self, game):
@@ -558,6 +669,7 @@ class EndingScene(Scene):
         self.rank = game.ranking.rank_for(self.final)
         grades = [r["grade"] for r in s.results]
         self.grades = "".join(grades)
+        self.crown_landed = False
 
     def update(self, dt, inp):
         super().update(dt, inp)
@@ -569,6 +681,9 @@ class EndingScene(Scene):
             k.body.vx = 34
         else:
             k.body.vx = 0
+        if not self.crown_landed and self.t > self.CROWN_T + 0.45:
+            self.crown_landed = True
+            self.game.audio.play("clank")
         if self.t > 4 and (inp.hit("confirm") or inp.hit("attack")):
             self.game.audio.play("select")
             finish_run(self.game)
@@ -597,6 +712,15 @@ class EndingScene(Scene):
         k = self.knight
         k.body.y = H - 30 - 16
         k.draw(surf, 0, 0)
+        if self.t > self.CROWN_T:
+            ft = self.t - self.CROWN_T
+            head = H - 30 - 17
+            if ft < 0.45:
+                y = head - 70 + 70 * (ft / 0.45) ** 2
+                draw_crown(surf, int(k.body.cx) + 1, int(y), crooked=False)
+            else:
+                bounce = -2 if ft < 0.55 else 0
+                draw_crown(surf, int(k.body.cx) + 1, head + 1 + bounce)
         font.draw(surf, "THE END", W // 2, 18, CREAM, 3, (92, 72, 136), align="center")
         y = 54
         shown = int(self.t * 1.4)
@@ -699,7 +823,7 @@ class NameEntryScene(Scene):
         hud.frame(surf, r, (10, 8, 18, 240))
         font.draw(surf, "NEW HIGH SCORE!", W // 2, r.y + 12, GOLD, 2, (92, 72, 136), align="center")
         font.draw(surf, f"RANK {self.rank}    SCORE {self.score:06d}", W // 2, r.y + 36, CREAM, 1, align="center")
-        textfont.draw(surf, "이름을 입력하세요  ENTER YOUR NAME", W // 2, r.y + 58, LAVENDER, align="center")
+        textfont.draw(surf, "새 마왕의 이름은?  ENTER YOUR NAME", W // 2, r.y + 58, LAVENDER, align="center")
         # text box: typed name + IME composition (underlined) + caret; long names scroll left
         box = self.BOX
         pygame.draw.rect(surf, (20, 16, 32), box)
@@ -770,7 +894,7 @@ class RankingScene(Scene):
         surf.fill(PURPLE, (r.x + 14, y + 10, r.w - 28, 1))
         entries = self.game.ranking.entries
         if not entries:
-            font.draw(surf, "아직 기록이 없습니다. 첫 번째 기록에 도전하세요!", W // 2, r.y + 110, GREY, 1, align="center")
+            font.draw(surf, "아직 이 성의 주인은 아무도 없어", W // 2, r.y + 110, GREY, 1, align="center")
         for i, e in enumerate(entries):
             y = r.y + 50 + i * 15
             hi = self.highlight == i + 1
