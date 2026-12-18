@@ -626,9 +626,8 @@ class GameOverScene(Scene):
 
 class EndingScene(Scene):
     LINES = [
-        "어... 마왕이 안 일어나는데?",
-        "몬스터들이 나한테 절을 해.",
-        "이제 와서 길 잃었다고 하기도 좀 그렇고.",
+        "누가 이겼냐고 묻길래 손을 들었을 뿐인데.",
+        "일단은... 마왕인 척해 보자.",
     ]
 
     def __init__(self, game):
