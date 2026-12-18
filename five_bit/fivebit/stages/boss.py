@@ -32,7 +32,8 @@ CHAIN_CHANCE = 0.0   # phase 3 chaining two attacks without a rest (0 = never)
 HORIZON = 152        # the king's feet (depth z = 0)
 PLANE = 236          # the knight's feet (depth z = 1)
 KX_MIN, KX_MAX = 76, W - 76
-BOSS_SCALE = 2
+BOSS_SCALE = 2.3
+FLOAT_DROP = 30          # the king hovers in front of the horizon, looming over the hall
 STAND_H, DUCK_H = 34, 16   # knight body height in pixels (standing / ducking)
 REACH = 62                 # how far from under the king a slash still lands
 LANE = 120                 # charge lanes: centre +- LANE
@@ -327,7 +328,7 @@ class BossStage(Stage):
             return
         b.combo_chain = 0
         self.start("tired")
-        self.fx.text(b.x, HORIZON - 90, "...지쳤나?", GOLD, 1.0)
+        self.fx.text(self.knight.x, PLANE - 52, "...지쳤나?", GOLD, 1.0)
         self.audio.play("select")
 
     def update_boss(self, dt):
@@ -472,10 +473,10 @@ class BossStage(Stage):
 
     def boss_feet(self):
         b = self.boss
-        return b.x, project(W / 2, b.z)[1] + b.lift
+        return b.x, project(W / 2, b.z)[1] + FLOAT_DROP + b.lift
 
     def boss_scale(self):
-        return BOSS_SCALE * (1 + 0.7 * self.boss.z)
+        return BOSS_SCALE * (1 + 0.45 * self.boss.z)
 
     def sprite_point(self, px, py):
         """Screen position of a pixel of the king's sprite."""
@@ -487,7 +488,7 @@ class BossStage(Stage):
         return self.sprite_point(*boss_art.hand_points(self.boss.pose())[1])
 
     def boss_chest(self):
-        return self.sprite_point(boss_art.CX, boss_art.HEAD_Y + 24)
+        return self.sprite_point(boss_art.CX, boss_art.HEAD_Y + 30)
 
     # -- the knight ------------------------------------------------------------
     def update_knight(self, dt, inp):
@@ -812,7 +813,7 @@ class BossStage(Stage):
         fx, fy = self.boss_feet()
         x, y = int(fx - w / 2), int(fy - h)
         if b.lift > -120:
-            pygame.draw.ellipse(surf, (8, 4, 12), (int(fx - w * 0.35), int(project(W / 2, b.z)[1] - 5), int(w * 0.7), 10))
+            pygame.draw.ellipse(surf, (8, 4, 12), (int(fx - w * 0.35), int(fy - b.lift - 6), int(w * 0.7), 12))
         if b.state == "charge":
             for i in range(1, 3):
                 ghost = img.copy()
@@ -827,9 +828,25 @@ class BossStage(Stage):
             pygame.draw.ellipse(aura, (190, 170, 240, 110), aura.get_rect(), 1)
             surf.blit(aura, r.topleft)
         surf.blit(img, (x, y))
+        if b.state != "dying" and b.flash <= 0:
+            self.draw_eye_glow(surf, YELLOW if b.vulnerable else RED)
         if b.vulnerable and int(self.time * 6) % 2 == 0:
-            font.draw(surf, "!", int(fx), int(self.sprite_point(0, boss_art.HEAD_Y - 14)[1]), GOLD, 2, OUTLINE,
-                      align="center")
+            ey = max(30, int(self.sprite_point(0, boss_art.HEAD_Y - 4)[1]))
+            font.draw(surf, "!", int(fx), ey, GOLD, 2, OUTLINE, align="center")
+
+    def draw_eye_glow(self, surf, col):
+        """Burning eyes light up the dark: an additive halo around each pupil."""
+        b = self.boss
+        sc = self.boss_scale()
+        pulse = 0.8 + 0.2 * math.sin(self.time * 6)
+        r = max(3, int(5 * sc * pulse))
+        glow = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+        for i in range(r, 0, -1):
+            a = int(90 * (1 - i / r) ** 1.5)
+            pygame.draw.circle(glow, (col[0] * a // 255, col[1] * a // 255, col[2] * a // 255), (r, r), i)
+        for px, py in boss_art.eye_points(b.pose(), b.anim):
+            ex, ey = self.sprite_point(px + 0.5, py + 0.5)
+            surf.blit(glow, (int(ex) - r, int(ey) - r), special_flags=pygame.BLEND_ADD)
 
     def draw_knight(self, surf):
         k = self.knight
