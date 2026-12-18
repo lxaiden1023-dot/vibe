@@ -374,7 +374,7 @@ class OptionsScene(Scene):
                 self.game.audio.set_music(o["music"])
             elif self.sel == 1:
                 o["sfx"] = not o["sfx"]
-                self.game.audio.sfx_on = o["sfx"]
+                self.game.audio.set_sfx(o["sfx"])
             elif self.sel == 2:
                 o["shake"] = not o["shake"]
             elif self.sel == 3:
@@ -415,6 +415,7 @@ class GameplayScene(Scene):
     def update(self, dt, inp):
         super().update(dt, inp)
         st = self.stage
+        self.game.audio.pause_ambient(self.mode == "paused")
         if self.mode == "intro":
             if (self.t > 0.8 and (inp.hit("confirm") or inp.hit("attack"))) or self.t > 3.4:
                 self.mode = "play"

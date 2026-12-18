@@ -72,7 +72,7 @@ def clear_bonuses(number, time, hearts, hits):
     g = grade(number, time, hits)
     rows = [
         ("TIME", max(0, int((par * 1.8 - time) * 25)) // 10 * 10),
-        ("HEARTS", hearts * 200),
+        ("HEARTS", int(hearts * 200)),
         ("NO DAMAGE", 2000 if hits == 0 else 0),
         (f"GRADE {g}", GRADE_BONUS[g]),
     ]

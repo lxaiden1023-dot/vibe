@@ -409,6 +409,24 @@ class TestPhysics(unittest.TestCase):
 
 
 class TestStage1Castle(unittest.TestCase):
+    def test_melee_monsters_take_half_a_heart(self):
+        g, st = start_stage(0)
+        kinds = {e.kind: e.contact_dmg for e in st.enemies}
+        self.assertEqual(kinds.get("cultist"), 1, "the mage still hits for a whole heart")
+        for kind, dmg in kinds.items():
+            if kind != "cultist":
+                self.assertEqual(dmg, 0.5, kind)
+        # a ghoul touching the knight leaves four and a half hearts
+        p = st.player
+        ghoul = next(e for e in st.enemies if e.kind == "ghoul")
+        p.body.x, p.body.y = 3 * TILE, 14 * TILE - 16
+        ghoul.body.x, ghoul.body.y = p.body.x, p.body.bottom - ghoul.body.h
+        run(g, 3)
+        self.assertEqual(p.hp, 4.5)
+        surf = pygame.Surface((100, 20))
+        from fivebit import hud
+        hud.hearts(surf, p.hp, p.max_hp)       # draws a half heart without error
+
     def test_all_enemies_reachable(self):
         g, st = start_stage(0)
         for e in st.enemies:
@@ -502,6 +520,24 @@ class TestStage2Forest(unittest.TestCase):
 class TestStage3Prison(unittest.TestCase):
     def thing(self, st, kind, item=None):
         return next(t for t in st.things if t.kind == kind and (item is None or getattr(t, "item", None) == item))
+
+    def test_climbing_a_ladder_creaks_on_each_rung(self):
+        g, st = start_stage(2)
+        played = []
+        st.player.audio = type("A", (), {"play": lambda self, n: played.append(n)})()
+        tm = st.tmap
+        # the lowest rung of a ladder with floor beside it
+        col, row = next((x, y) for y in range(tm.h - 1, 0, -1) for x in range(tm.w)
+                        if tm.kind(x, y) == LADDER and tm.kind(x, y - 1) == LADDER)
+        p = st.player
+        p.body.x = col * TILE + TILE / 2 - p.body.w / 2
+        p.body.y = (row + 1) * TILE - p.body.h - 1
+        p.body.vx = p.body.vy = 0
+        g.input.press("up")
+        run(g, 40)
+        g.input.release("up")
+        self.assertTrue(p.climbing or p.body.y < row * TILE)
+        self.assertGreaterEqual(played.count("ladder"), 2, played)
 
     def test_puzzle_cannot_be_skipped_and_can_be_solved(self):
         g, st = start_stage(2)

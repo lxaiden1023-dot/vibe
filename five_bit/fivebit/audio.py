@@ -11,6 +11,9 @@ import pygame
 
 RATE = 22050
 SFX_DIR = os.path.join(os.path.dirname(__file__), "assets", "sfx")
+# looping background sounds that play under a stage's music: music name -> file in SFX_DIR (no extension)
+AMBIENT = {"lava": "lava_ambient"}
+AMBIENT_VOLUME = 0.5
 
 
 class Audio:
@@ -22,6 +25,8 @@ class Audio:
         self.tracks = {}
         self.current = None
         self.channels = 1
+        self.ambient = None          # (name, Sound) of the loop that is playing
+        self.ambient_paused = False
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.pre_init(RATE, -16, 1, 512)
@@ -101,25 +106,44 @@ class Audio:
             "warn": self._to_sound(self._seq([T(880, 880, 0.06, duty=0.25), T(0.1, 0.1, 0.04), T(880, 880, 0.06, duty=0.25)]), 0.2),
             "clear": self._to_sound(self._seq([T(523, 523, 0.1), T(659, 659, 0.1), T(784, 784, 0.1), T(1046, 1046, 0.35)]), 0.25),
             "speed": self._to_sound(T(300, 900, 0.3, "square", duty=0.25), 0.18),
+            "ladder": self._to_sound(T(260, 180, 0.05, "tri", noise_mix=0.3), 0.15),
         }
+        self.variants = {}   # name -> several takes, played in random order (e.g. ladder1..ladder5)
+        self.last_variant = {}
         self._load_custom_sfx()
 
     def _load_custom_sfx(self):
         """A file assets/sfx/<name>.wav (or .ogg) replaces the built-in sound of that name."""
         if not os.path.isdir(SFX_DIR):
             return
-        for fn in os.listdir(SFX_DIR):
+        for fn in sorted(os.listdir(SFX_DIR)):
             name, ext = os.path.splitext(fn)
-            if ext.lower() in (".wav", ".ogg") and name in self.sounds:
-                try:
-                    snd = pygame.mixer.Sound(os.path.join(SFX_DIR, fn))
-                    snd.set_volume(0.6)
-                    self.sounds[name] = snd
-                except Exception:
-                    pass      # a broken file keeps the built-in sound
+            if ext.lower() not in (".wav", ".ogg"):
+                continue
+            base = name.rstrip("0123456789")      # ladder3.wav is one take of "ladder"
+            if name not in self.sounds and base not in self.sounds:
+                continue
+            try:
+                snd = pygame.mixer.Sound(os.path.join(SFX_DIR, fn))
+            except Exception:
+                continue      # a broken file keeps the built-in sound
+            snd.set_volume(0.6)
+            if name in self.sounds:
+                self.sounds[name] = snd
+            else:
+                self.variants.setdefault(base, []).append(snd)
 
     def play(self, name):
         if not (self.enabled and self.sfx_on):
+            return
+        takes = self.variants.get(name)
+        if takes:
+            # a different take each time, never the same one twice in a row
+            i = random.randrange(len(takes))
+            if len(takes) > 1 and i == self.last_variant.get(name):
+                i = (i + 1) % len(takes)
+            self.last_variant[name] = i
+            takes[i].play()
             return
         s = self.sounds.get(name)
         if s:
@@ -177,6 +201,7 @@ class Audio:
             return
         self.stop_music()
         self.current = name
+        self._start_ambient()
         if not self.music_on or name is None:
             return
         if name not in self.tracks:
@@ -190,6 +215,47 @@ class Audio:
         for t in self.tracks.values():
             t.stop()
         self.current = None
+        self._stop_ambient()
+
+    # -- ambient loops (e.g. bubbling lava) ---------------------------------
+    def _start_ambient(self):
+        self._stop_ambient()
+        fname = AMBIENT.get(self.current)
+        if not (fname and self.sfx_on):
+            return
+        for ext in (".ogg", ".wav"):
+            path = os.path.join(SFX_DIR, fname + ext)
+            if os.path.exists(path):
+                try:
+                    snd = pygame.mixer.Sound(path)
+                except Exception:
+                    return
+                snd.set_volume(AMBIENT_VOLUME)
+                snd.play(loops=-1)
+                self.ambient = snd
+                self.ambient_paused = False
+                return
+
+    def _stop_ambient(self):
+        if self.ambient is not None:
+            self.ambient.stop()
+            self.ambient = None
+
+    def pause_ambient(self, paused):
+        """Quiet the ambient loop while the game is paused."""
+        if self.ambient is None or paused == self.ambient_paused:
+            return
+        self.ambient_paused = paused
+        self.ambient.set_volume(0 if paused else AMBIENT_VOLUME)
+
+    def set_sfx(self, on):
+        self.sfx_on = on
+        if not self.enabled:
+            return
+        if on:
+            self._start_ambient()
+        else:
+            self._stop_ambient()
 
     def set_music(self, on):
         self.music_on = on
@@ -206,3 +272,7 @@ class SilentAudio(Audio):
         self.current = None
         self.tracks = {}
         self.sounds = {}
+        self.ambient = None
+        self.ambient_paused = False
+        self.variants = {}
+        self.last_variant = {}

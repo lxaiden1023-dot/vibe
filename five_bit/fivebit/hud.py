@@ -25,7 +25,13 @@ def frame(surf, rect, fill=(10, 8, 18, 225), border=WHITE, notch=True):
 def hearts(surf, hp, max_hp, x=8, y=8):
     full, empty = art.sprite("heart"), art.sprite("heart_empty")
     for i in range(max_hp):
-        surf.blit(full if i < hp else empty, (x + i * 9, y))
+        pos = (x + i * 9, y)
+        if hp >= i + 1:
+            surf.blit(full, pos)
+        else:
+            surf.blit(empty, pos)
+            if hp >= i + 0.5:                      # half a heart left
+                surf.blit(full, pos, (0, 0, full.get_width() // 2, full.get_height()))
 
 
 def score(surf, value, x=W - 8, y=8):

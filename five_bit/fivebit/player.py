@@ -52,6 +52,7 @@ class Player:
         self.idle_t = 0.0          # standing still -> looks around nervously
         self.wobble = 0.0          # wobbles after a hard landing
         self.loose_bones = []      # [x, y, vx, vy, t] bones knocked loose by a hit
+        self.rung_dist = 0.0       # climbing distance since the last ladder creak
 
     # -- helpers -------------------------------------------------------------
     def sfx(self, name):
@@ -306,6 +307,7 @@ class Player:
                 if (inp.down("up") and on_ladder and self._ladder_at(tmap, cx, b.bottom - 6)) or \
                         (inp.down("down") and b.on_ground and ladder_below and not on_ladder):
                     self.climbing = True
+                    self.rung_dist = 12           # first step creaks straight away
                     col = int(cx // TILE)
                     b.x = col * TILE + TILE / 2 - b.w / 2
                     b.vx = b.vy = 0
@@ -327,7 +329,13 @@ class Player:
             self.facing = ax
         if vy:
             self.anim += dt * 0.5
+        y_before = b.y
         move_body(b, dt, tmap, solids, (), apply_gravity=False)
+        # a creak each time a hand or foot reaches the next rung
+        self.rung_dist += abs(b.y - y_before)
+        if self.rung_dist >= 12:
+            self.rung_dist -= 12
+            self.sfx("ladder")
         still = self._ladder_at(tmap, b.cx, b.y + 4) or self._ladder_at(tmap, b.cx, b.bottom - 1)
         if control and inp.hit("up") and ax != 0:
             self.climbing = False
