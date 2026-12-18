@@ -106,25 +106,44 @@ class Audio:
             "warn": self._to_sound(self._seq([T(880, 880, 0.06, duty=0.25), T(0.1, 0.1, 0.04), T(880, 880, 0.06, duty=0.25)]), 0.2),
             "clear": self._to_sound(self._seq([T(523, 523, 0.1), T(659, 659, 0.1), T(784, 784, 0.1), T(1046, 1046, 0.35)]), 0.25),
             "speed": self._to_sound(T(300, 900, 0.3, "square", duty=0.25), 0.18),
+            "ladder": self._to_sound(T(260, 180, 0.05, "tri", noise_mix=0.3), 0.15),
         }
+        self.variants = {}   # name -> several takes, played in random order (e.g. ladder1..ladder5)
+        self.last_variant = {}
         self._load_custom_sfx()
 
     def _load_custom_sfx(self):
         """A file assets/sfx/<name>.wav (or .ogg) replaces the built-in sound of that name."""
         if not os.path.isdir(SFX_DIR):
             return
-        for fn in os.listdir(SFX_DIR):
+        for fn in sorted(os.listdir(SFX_DIR)):
             name, ext = os.path.splitext(fn)
-            if ext.lower() in (".wav", ".ogg") and name in self.sounds:
-                try:
-                    snd = pygame.mixer.Sound(os.path.join(SFX_DIR, fn))
-                    snd.set_volume(0.6)
-                    self.sounds[name] = snd
-                except Exception:
-                    pass      # a broken file keeps the built-in sound
+            if ext.lower() not in (".wav", ".ogg"):
+                continue
+            base = name.rstrip("0123456789")      # ladder3.wav is one take of "ladder"
+            if name not in self.sounds and base not in self.sounds:
+                continue
+            try:
+                snd = pygame.mixer.Sound(os.path.join(SFX_DIR, fn))
+            except Exception:
+                continue      # a broken file keeps the built-in sound
+            snd.set_volume(0.6)
+            if name in self.sounds:
+                self.sounds[name] = snd
+            else:
+                self.variants.setdefault(base, []).append(snd)
 
     def play(self, name):
         if not (self.enabled and self.sfx_on):
+            return
+        takes = self.variants.get(name)
+        if takes:
+            # a different take each time, never the same one twice in a row
+            i = random.randrange(len(takes))
+            if len(takes) > 1 and i == self.last_variant.get(name):
+                i = (i + 1) % len(takes)
+            self.last_variant[name] = i
+            takes[i].play()
             return
         s = self.sounds.get(name)
         if s:
@@ -255,3 +274,5 @@ class SilentAudio(Audio):
         self.sounds = {}
         self.ambient = None
         self.ambient_paused = False
+        self.variants = {}
+        self.last_variant = {}
