@@ -189,7 +189,7 @@ class PrisonStage(Stage):
                 self.inventory.discard("key")
                 self.flags.add("cell")
                 self.audio.play("door")
-                self.show_message(["열렸네? 생각보다 쉬운데"], None, 2.5)
+                self.show_message(["열쇠가 맞았어. 오늘 운 좋은데?"], None, 2.5)
                 self.fx.burst(t.x + 8, t.y + 16, [GREY, LGREY, ORANGE], 16, 80, 0.5)
                 self.add_score(200, t.x + 8, t.y - 6)
             else:
