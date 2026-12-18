@@ -11,6 +11,9 @@ import pygame
 
 RATE = 22050
 SFX_DIR = os.path.join(os.path.dirname(__file__), "assets", "sfx")
+# looping background sounds that play under a stage's music: music name -> file in SFX_DIR (no extension)
+AMBIENT = {"lava": "lava_ambient"}
+AMBIENT_VOLUME = 0.5
 
 
 class Audio:
@@ -22,6 +25,8 @@ class Audio:
         self.tracks = {}
         self.current = None
         self.channels = 1
+        self.ambient = None          # (name, Sound) of the loop that is playing
+        self.ambient_paused = False
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.pre_init(RATE, -16, 1, 512)
@@ -177,6 +182,7 @@ class Audio:
             return
         self.stop_music()
         self.current = name
+        self._start_ambient()
         if not self.music_on or name is None:
             return
         if name not in self.tracks:
@@ -190,6 +196,47 @@ class Audio:
         for t in self.tracks.values():
             t.stop()
         self.current = None
+        self._stop_ambient()
+
+    # -- ambient loops (e.g. bubbling lava) ---------------------------------
+    def _start_ambient(self):
+        self._stop_ambient()
+        fname = AMBIENT.get(self.current)
+        if not (fname and self.sfx_on):
+            return
+        for ext in (".ogg", ".wav"):
+            path = os.path.join(SFX_DIR, fname + ext)
+            if os.path.exists(path):
+                try:
+                    snd = pygame.mixer.Sound(path)
+                except Exception:
+                    return
+                snd.set_volume(AMBIENT_VOLUME)
+                snd.play(loops=-1)
+                self.ambient = snd
+                self.ambient_paused = False
+                return
+
+    def _stop_ambient(self):
+        if self.ambient is not None:
+            self.ambient.stop()
+            self.ambient = None
+
+    def pause_ambient(self, paused):
+        """Quiet the ambient loop while the game is paused."""
+        if self.ambient is None or paused == self.ambient_paused:
+            return
+        self.ambient_paused = paused
+        self.ambient.set_volume(0 if paused else AMBIENT_VOLUME)
+
+    def set_sfx(self, on):
+        self.sfx_on = on
+        if not self.enabled:
+            return
+        if on:
+            self._start_ambient()
+        else:
+            self._stop_ambient()
 
     def set_music(self, on):
         self.music_on = on
@@ -206,3 +253,5 @@ class SilentAudio(Audio):
         self.current = None
         self.tracks = {}
         self.sounds = {}
+        self.ambient = None
+        self.ambient_paused = False
