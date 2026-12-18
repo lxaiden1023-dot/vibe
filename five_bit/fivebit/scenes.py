@@ -624,7 +624,29 @@ class GameOverScene(Scene):
             font.draw(surf, "게임을 끝내고 랭킹에 기록합니다", W // 2, 216, GREY, 1, align="center")
 
 
+def draw_crown(surf, cx, bottom, crooked=True):
+    """A small gold crown; crooked, it slumps one pixel lower every three columns."""
+    shape = ["#...#...#",
+             "##.###.##",
+             "#########",
+             "#########"]
+    cells = [(x, len(shape) - y, row[x]) for y, row in enumerate(shape) for x in range(9)]
+    for col_pass in (0, 1):
+        for x, up, ch in cells:
+            if ch != "#":
+                continue
+            px = cx - 4 + x
+            py = bottom - up + (x // 3 if crooked else 0)
+            if col_pass == 0:
+                surf.fill(OUTLINE, (px - 1, py - 1, 3, 3))
+            else:
+                shine = up == len(shape) or (up == 2 and x % 2)
+                surf.fill((255, 230, 120) if shine else GOLD, (px, py, 1, 1))
+    surf.fill(RED, (cx, bottom - 2 + (1 if crooked else 0), 1, 1))
+
+
 class EndingScene(Scene):
+    CROWN_T = 7.4          # the crown drops onto the new king's head
     LINES = [
         "누가 이겼냐고 묻길래 손을 들었을 뿐인데.",
         "일단은... 마왕인 척해 보자.",
@@ -647,6 +669,7 @@ class EndingScene(Scene):
         self.rank = game.ranking.rank_for(self.final)
         grades = [r["grade"] for r in s.results]
         self.grades = "".join(grades)
+        self.crown_landed = False
 
     def update(self, dt, inp):
         super().update(dt, inp)
@@ -658,6 +681,9 @@ class EndingScene(Scene):
             k.body.vx = 34
         else:
             k.body.vx = 0
+        if not self.crown_landed and self.t > self.CROWN_T + 0.45:
+            self.crown_landed = True
+            self.game.audio.play("clank")
         if self.t > 4 and (inp.hit("confirm") or inp.hit("attack")):
             self.game.audio.play("select")
             finish_run(self.game)
@@ -686,6 +712,15 @@ class EndingScene(Scene):
         k = self.knight
         k.body.y = H - 30 - 16
         k.draw(surf, 0, 0)
+        if self.t > self.CROWN_T:
+            ft = self.t - self.CROWN_T
+            head = H - 30 - 17
+            if ft < 0.45:
+                y = head - 70 + 70 * (ft / 0.45) ** 2
+                draw_crown(surf, int(k.body.cx) + 1, int(y), crooked=False)
+            else:
+                bounce = -2 if ft < 0.55 else 0
+                draw_crown(surf, int(k.body.cx) + 1, head + 1 + bounce)
         font.draw(surf, "THE END", W // 2, 18, CREAM, 3, (92, 72, 136), align="center")
         y = 54
         shown = int(self.t * 1.4)
