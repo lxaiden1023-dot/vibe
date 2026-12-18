@@ -32,8 +32,8 @@ CHAIN_CHANCE = 0.0   # phase 3 chaining two attacks without a rest (0 = never)
 HORIZON = 152        # the king's feet (depth z = 0)
 PLANE = 236          # the knight's feet (depth z = 1)
 KX_MIN, KX_MAX = 76, W - 76
-BOSS_SCALE = 2.3
-FLOAT_DROP = 30          # the king hovers in front of the horizon, looming over the hall
+BOSS_SCALE = 1.6
+FLOAT_DROP = 40          # the king hovers in front of the horizon, looming over the hall
 STAND_H, DUCK_H = 34, 16   # knight body height in pixels (standing / ducking)
 REACH = 62                 # how far from under the king a slash still lands
 LANE = 120                 # charge lanes: centre +- LANE
@@ -237,6 +237,7 @@ class BossStage(Stage):
         self.hint = None             # [text, timer] shown above the knight
         self.message_top = True      # keep message boxes clear of the knight
         self.show_title = False      # the big king fills the top of the screen
+        self.boss_flip = False       # the sprite looks left; mirrored it looks right
         self.charge_hit = False
         self.rng = random.Random()
 
@@ -482,6 +483,8 @@ class BossStage(Stage):
         """Screen position of a pixel of the king's sprite."""
         fx, fy = self.boss_feet()
         sc = self.boss_scale()
+        if self.boss_flip:
+            px = 2 * boss_art.CX - px
         return fx + (px - boss_art.CX) * sc, fy - (boss_art.H - py) * sc
 
     def boss_hand(self):
@@ -592,6 +595,9 @@ class BossStage(Stage):
     # -- frame ---------------------------------------------------------------
     def step(self, dt, inp):
         self.bg.update(dt)
+        dx = self.knight.x - self.boss.x       # the king turns to glare at the knight
+        if abs(dx) > 24 and self.boss.state not in ("charge", "dying"):
+            self.boss_flip = dx > 0
         self.rage = max(0.0, self.rage - dt * 0.5)
         if self.hint:
             self.hint[1] -= dt
@@ -804,7 +810,7 @@ class BossStage(Stage):
         b = self.boss
         if b.state == "dying" and int(self.dying_t * 14) % 2 == 0:
             return
-        img = boss_art.frame(b.pose(), b.anim, YELLOW if b.vulnerable else RED)
+        img = boss_art.frame(b.pose(), b.anim, YELLOW if b.vulnerable else RED, self.boss_flip)
         if b.flash > 0:
             img = art.tinted(img, WHITE)
         sc = self.boss_scale()
