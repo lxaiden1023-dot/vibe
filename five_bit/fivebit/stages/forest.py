@@ -64,7 +64,6 @@ class ForestStage(Stage):
         self.mist = 0.0
         self.ferns = self._make_ferns()
         self.fog = self._make_fog()
-        self.show_message(["W: 점프   S 누르고 있기: 슬라이딩", "SPACE: 박쥐 공격   A/D: 위치 조절"], "조작", 4.0)
 
     def _make_fog(self):
         s = pygame.Surface((W * 2, 60), pygame.SRCALPHA)
