@@ -77,7 +77,7 @@ class Thing:
 class PrisonStage(Stage):
     number = 3
     name = "CAUGHT"
-    goal = "결국 잡혔네. 열쇠 찾아서 탈출"
+    goal = "도망친 끝이 감옥일 줄은. 열쇠부터 찾자"
     music = "prison"
     tip = "E: 조사하기, W/S: 사다리 오르내리기, 발판 위에서 S: 아래로 내려가기"
 

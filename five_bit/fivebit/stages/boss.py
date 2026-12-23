@@ -584,9 +584,9 @@ class BossStage(Stage):
         self.orbs.clear()
         self.rage = 1.0
         if n == 2:
-            self.show_banner("PHASE 2", "하트는 챙기고... 저쪽도 화났네", 2.2)
+            self.show_banner("PHASE 2", "장난은 끝났다는 얼굴이다", 2.2)
         else:
-            self.show_banner("FINAL PHASE", "조금만 버티면 돼. 아마도", 2.2)
+            self.show_banner("FINAL PHASE", "도망치는 건 숲에서 다 했다", 2.2)
         bx, by = self.boss_feet()
         self.fx.ring(*self.boss_chest(), RED, 4, 90, 0.5)
         # a heart drops on the side away from the knight
