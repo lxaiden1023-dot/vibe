@@ -68,6 +68,47 @@ def draw_root_tangle(surf, x, y, w, h):
     surf.fill(ROOT_MOSS, (x + w - 6, base - 7, 4, 2))
 
 
+GATE_STONE, GATE_STONE_L, GATE_STONE_D, GATE_MORTAR = (92, 84, 108), (124, 116, 140), (62, 56, 78), (44, 38, 58)
+GATE_IRON, GATE_IRON_L, GATE_RUST = (70, 70, 86), (130, 130, 150), (120, 70, 56)
+
+
+def _bricks(surf, rect, seed):
+    x, y, w, h = rect
+    surf.fill(GATE_MORTAR, rect)
+    rng = random.Random(seed)
+    clip = pygame.Rect(rect)
+    for row, by in enumerate(range(y, y + h, 7)):
+        for bx in range(x - (5 if row % 2 else 0), x + w, 11):
+            r = pygame.Rect(bx + 1, by + 1, 10, 6).clip(clip)
+            if r.w > 0 and r.h > 0:
+                surf.fill(GATE_STONE if rng.random() > 0.25 else GATE_STONE_D, r)
+                surf.fill(GATE_STONE_L, (r.x, r.y, r.w, 1))
+
+
+def draw_portcullis(surf, x, w, bottom, ground):
+    """A stone gate frame with its iron bars stuck just above the path (slide under it)."""
+    left, right, lintel = x - 8, x + w + 8, 82
+    _bricks(surf, (left, -10, right - left, lintel + 10), 7)
+    pygame.draw.rect(surf, OUTLINE, (left - 1, -10, right - left + 2, lintel + 11), 1)
+    for px in (left, right - 7):
+        _bricks(surf, (px, lintel, 7, ground - lintel), 3)
+        pygame.draw.rect(surf, OUTLINE, (px - 1, lintel, 9, ground - lintel), 1)
+    surf.fill((24, 18, 34), (left + 7, lintel, right - left - 14, ground - lintel))
+    for bx in range(x - 1, x + w + 2, 5):
+        surf.fill(OUTLINE, (bx - 1, lintel, 4, bottom - lintel))
+        surf.fill(GATE_IRON, (bx, lintel, 2, bottom - lintel - 2))
+        surf.fill(GATE_IRON_L, (bx, lintel, 1, bottom - lintel - 2))
+        pygame.draw.polygon(surf, OUTLINE, [(bx - 2, bottom - 4), (bx + 3, bottom - 4), (bx + 1, bottom + 1)])
+        pygame.draw.polygon(surf, GATE_IRON_L, [(bx - 1, bottom - 4), (bx + 2, bottom - 4), (bx + 1, bottom)])
+    for cy in (lintel + 18, lintel + 58, bottom - 10):
+        surf.fill(OUTLINE, (x - 2, cy - 1, w + 4, 4))
+        surf.fill(GATE_IRON, (x - 1, cy, w + 2, 2))
+    surf.fill(GATE_RUST, (x + 6, lintel + 59, 5, 1))
+    surf.fill(GATE_RUST, (x + 18, lintel + 19, 4, 1))
+    for cy in range(lintel + 2, lintel + 18, 3):          # chain up into the lintel
+        surf.fill(GATE_IRON_L, (x + w // 2, cy, 2, 2))
+
+
 class ForestStage(Stage):
     number = 2
     name = "RUN, BONES, RUN"
@@ -417,17 +458,9 @@ class ForestStage(Stage):
             for i in range(2, o.w, 6):
                 surf.set_at((x + i, base - 6), LILAC)
         elif o.kind == "log":
-            # a fallen tree leaning down from the canopy; slide under it
+            # an old gatehouse in the woods, its iron gate jammed just above the ground
             bottom = y + o.h
-            pygame.draw.polygon(surf, OUTLINE, [(x - 30, -10), (x + 18, -10), (x + o.w + 2, bottom + 1), (x - 6, bottom + 1)])
-            pygame.draw.polygon(surf, (70, 50, 56), [(x - 28, -10), (x + 16, -10), (x + o.w, bottom), (x - 4, bottom)])
-            pygame.draw.polygon(surf, (96, 70, 70), [(x - 22, -10), (x - 12, -10), (x + 6, bottom), (x, bottom)])
-            for k in range(30, bottom, 22):
-                surf.fill((48, 34, 42), (x - 2 + int(k * 0.15), k, 12, 2))
-            pygame.draw.ellipse(surf, OUTLINE, (x - 6, bottom - 12, o.w + 8, 14))
-            pygame.draw.ellipse(surf, (150, 120, 100), (x - 4, bottom - 11, o.w + 4, 12))
-            pygame.draw.ellipse(surf, (120, 90, 80), (x + 4, bottom - 8, o.w - 12, 6))
-            surf.fill(MOSS, (x - 2, bottom - 12, 10, 2))
+            draw_portcullis(surf, x, o.w, bottom, GROUND)
             # warning marker under the log
             if int(self.time * 6) % 2 == 0:
                 surf.fill(GOLD, (x + 12, bottom + 3, 3, 3))
