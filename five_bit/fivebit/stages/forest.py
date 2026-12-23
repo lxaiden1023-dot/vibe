@@ -7,7 +7,7 @@ import math
 import random
 import pygame
 
-from ..settings import (W, H, CREAM, WHITE, GOLD, DRED, LAVENDER, LILAC, OUTLINE, MOSS, BROWN, PURPLE)
+from ..settings import (W, H, CREAM, WHITE, GOLD, DRED, LAVENDER, LILAC, OUTLINE, MOSS, PURPLE)
 from ..core import Camera
 from ..player import Player
 from ..enemies import Pickup
@@ -33,6 +33,39 @@ class Obstacle:
     @property
     def rect(self):
         return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+
+ROOT_DARK, ROOT_MID, ROOT_LIGHT, ROOT_HI = (74, 50, 52), (122, 86, 72), (160, 120, 92), (204, 166, 122)
+ROOT_MOSS = (86, 132, 96)
+
+
+def _thick_line(surf, pts, r, col):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0)))
+        for i in range(n + 1):
+            t = i / n
+            pygame.draw.circle(surf, col, (round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t)), r)
+
+
+def _hump(x, top, w, h, n=8):
+    """Points of a root bulging out of the ground and diving back in."""
+    base = top + h
+    return [(x + w * i / n, base + 1 - math.sin(math.pi * i / n) * (h - 2)) for i in range(n + 1)]
+
+
+def draw_root_tangle(surf, x, y, w, h):
+    """A gnarled knot of roots with a pointed snag sticking up (jump over it)."""
+    base = y + h
+    for ox, ww, hh, col in ((-3, 12, 7, ROOT_DARK), (w - 9, 12, 8, ROOT_DARK), (1, w - 2, h, ROOT_MID)):
+        pts = _hump(x + ox, base - hh, ww, hh)
+        _thick_line(surf, pts, 3, OUTLINE)
+        _thick_line(surf, pts, 2, col)
+    mid = x + w // 2
+    pygame.draw.polygon(surf, OUTLINE, [(mid - 3, y + 4), (mid + 5, y - 6), (mid + 4, y + 5)])
+    pygame.draw.polygon(surf, ROOT_LIGHT, [(mid - 1, y + 4), (mid + 4, y - 4), (mid + 3, y + 4)])
+    for px in (x + 4, x + 9, x + 14):
+        surf.fill(ROOT_HI, (px, y + 2 + px % 3, 1, 1))
+    surf.fill(ROOT_MOSS, (x + w - 6, base - 7, 4, 2))
 
 
 class ForestStage(Stage):
@@ -372,10 +405,7 @@ class ForestStage(Stage):
     def draw_obstacle(self, surf, o, cx):
         x, y = int(o.x) - cx, int(o.y)
         if o.kind == "root":
-            pygame.draw.ellipse(surf, OUTLINE, (x - 2, y, o.w + 4, o.h * 2 + 2))
-            pygame.draw.ellipse(surf, BROWN, (x, y + 1, o.w, o.h * 2))
-            pygame.draw.ellipse(surf, (26, 18, 30), (x + 4, y + 5, o.w - 8, o.h * 2 - 6))
-            surf.fill((120, 90, 84), (x + 3, y + 2, o.w - 6, 1))
+            draw_root_tangle(surf, x, y, o.w, o.h)
         elif o.kind == "thorns":
             base = y + o.h
             surf.fill((30, 20, 36), (x, base - 5, o.w, 5))
