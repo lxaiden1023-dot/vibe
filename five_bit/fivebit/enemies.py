@@ -215,7 +215,11 @@ class Bat(Enemy):
         p = stage.player.body
         dx, dy = p.cx - b.cx, p.cy - b.cy
         if self.state == "sleep":
-            if math.hypot(dx, dy) < 120:
+            # wake when the knight walks under it (any height), or when bats are
+            # all that is left, so nobody is stuck hunting a sleeper on the ceiling
+            only_bats = all(isinstance(e, Bat) for e in stage.enemies
+                            if e.alive and getattr(e, "counted", True))
+            if abs(dx) < 96 or math.hypot(dx, dy) < 120 or only_bats:
                 self.state, self.t = "fly", 0.0
                 stage.audio.play("warn")
             return
@@ -256,7 +260,13 @@ class Bat(Enemy):
         if self.state == "sleep":
             img = pygame.transform.flip(art.sprite("bat")[1], False, True)
             b = self.body
-            surf.blit(img, (int(b.cx - img.get_width() / 2) - cx, int(b.y) - cy - 1))
+            x, y = int(b.cx - img.get_width() / 2) - cx, int(b.y) - cy - 1
+            surf.blit(img, (x, y))
+            # eyes glint now and then so a sleeping bat can be spotted
+            if (self.t + self.home[0] * 0.01) % 1.6 < 0.5:
+                ex, ey = int(b.cx) - cx, y + img.get_height() - 3
+                surf.fill((255, 214, 92), (ex - 2, ey, 1, 1))
+                surf.fill((255, 214, 92), (ex + 1, ey, 1, 1))
             return
         super().draw(surf, cx, cy)
 

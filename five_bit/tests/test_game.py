@@ -409,6 +409,22 @@ class TestPhysics(unittest.TestCase):
 
 
 class TestStage1Castle(unittest.TestCase):
+    def test_sleeping_bats_wake_under_the_knight_or_when_last(self):
+        from fivebit.enemies import Bat
+        g, st = start_stage(0)
+        run(g, 30)
+        bats = [e for e in st.enemies if isinstance(e, Bat)]
+        st.player.body.x = bats[-1].body.cx - 8      # standing on the floor right below it
+        run(g, 5)
+        self.assertEqual(bats[-1].state, "fly")
+        g, st = start_stage(0)
+        run(g, 30)
+        for e in st.enemies:
+            if not isinstance(e, Bat):
+                e.alive = False
+        run(g, 2)
+        self.assertTrue(all(e.state == "fly" for e in st.enemies if isinstance(e, Bat)))
+
     def test_melee_monsters_take_half_a_heart(self):
         g, st = start_stage(0)
         kinds = {e.kind: e.contact_dmg for e in st.enemies}
