@@ -7,7 +7,7 @@ import math
 import random
 import pygame
 
-from ..settings import (W, H, CREAM, WHITE, GOLD, DRED, LAVENDER, LILAC, OUTLINE, MOSS, BROWN, PURPLE)
+from ..settings import (W, H, CREAM, WHITE, GOLD, DRED, LAVENDER, LILAC, OUTLINE, MOSS, PURPLE)
 from ..core import Camera
 from ..player import Player
 from ..enemies import Pickup
@@ -35,10 +35,84 @@ class Obstacle:
         return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
 
 
+ROOT_DARK, ROOT_MID, ROOT_LIGHT, ROOT_HI = (74, 50, 52), (122, 86, 72), (160, 120, 92), (204, 166, 122)
+ROOT_MOSS = (86, 132, 96)
+
+
+def _thick_line(surf, pts, r, col):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0)))
+        for i in range(n + 1):
+            t = i / n
+            pygame.draw.circle(surf, col, (round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t)), r)
+
+
+def _hump(x, top, w, h, n=8):
+    """Points of a root bulging out of the ground and diving back in."""
+    base = top + h
+    return [(x + w * i / n, base + 1 - math.sin(math.pi * i / n) * (h - 2)) for i in range(n + 1)]
+
+
+def draw_root_tangle(surf, x, y, w, h):
+    """A gnarled knot of roots with a pointed snag sticking up (jump over it)."""
+    base = y + h
+    for ox, ww, hh, col in ((-3, 12, 7, ROOT_DARK), (w - 9, 12, 8, ROOT_DARK), (1, w - 2, h, ROOT_MID)):
+        pts = _hump(x + ox, base - hh, ww, hh)
+        _thick_line(surf, pts, 3, OUTLINE)
+        _thick_line(surf, pts, 2, col)
+    mid = x + w // 2
+    pygame.draw.polygon(surf, OUTLINE, [(mid - 3, y + 4), (mid + 5, y - 6), (mid + 4, y + 5)])
+    pygame.draw.polygon(surf, ROOT_LIGHT, [(mid - 1, y + 4), (mid + 4, y - 4), (mid + 3, y + 4)])
+    for px in (x + 4, x + 9, x + 14):
+        surf.fill(ROOT_HI, (px, y + 2 + px % 3, 1, 1))
+    surf.fill(ROOT_MOSS, (x + w - 6, base - 7, 4, 2))
+
+
+GATE_STONE, GATE_STONE_L, GATE_STONE_D, GATE_MORTAR = (92, 84, 108), (124, 116, 140), (62, 56, 78), (44, 38, 58)
+GATE_IRON, GATE_IRON_L, GATE_RUST = (70, 70, 86), (130, 130, 150), (120, 70, 56)
+
+
+def _bricks(surf, rect, seed):
+    x, y, w, h = rect
+    surf.fill(GATE_MORTAR, rect)
+    rng = random.Random(seed)
+    clip = pygame.Rect(rect)
+    for row, by in enumerate(range(y, y + h, 7)):
+        for bx in range(x - (5 if row % 2 else 0), x + w, 11):
+            r = pygame.Rect(bx + 1, by + 1, 10, 6).clip(clip)
+            if r.w > 0 and r.h > 0:
+                surf.fill(GATE_STONE if rng.random() > 0.25 else GATE_STONE_D, r)
+                surf.fill(GATE_STONE_L, (r.x, r.y, r.w, 1))
+
+
+def draw_portcullis(surf, x, w, bottom, ground):
+    """A stone gate frame with its iron bars stuck just above the path (slide under it)."""
+    left, right, lintel = x - 8, x + w + 8, 82
+    _bricks(surf, (left, -10, right - left, lintel + 10), 7)
+    pygame.draw.rect(surf, OUTLINE, (left - 1, -10, right - left + 2, lintel + 11), 1)
+    for px in (left, right - 7):
+        _bricks(surf, (px, lintel, 7, ground - lintel), 3)
+        pygame.draw.rect(surf, OUTLINE, (px - 1, lintel, 9, ground - lintel), 1)
+    surf.fill((24, 18, 34), (left + 7, lintel, right - left - 14, ground - lintel))
+    for bx in range(x - 1, x + w + 2, 5):
+        surf.fill(OUTLINE, (bx - 1, lintel, 4, bottom - lintel))
+        surf.fill(GATE_IRON, (bx, lintel, 2, bottom - lintel - 2))
+        surf.fill(GATE_IRON_L, (bx, lintel, 1, bottom - lintel - 2))
+        pygame.draw.polygon(surf, OUTLINE, [(bx - 2, bottom - 4), (bx + 3, bottom - 4), (bx + 1, bottom + 1)])
+        pygame.draw.polygon(surf, GATE_IRON_L, [(bx - 1, bottom - 4), (bx + 2, bottom - 4), (bx + 1, bottom)])
+    for cy in (lintel + 18, lintel + 58, bottom - 10):
+        surf.fill(OUTLINE, (x - 2, cy - 1, w + 4, 4))
+        surf.fill(GATE_IRON, (x - 1, cy, w + 2, 2))
+    surf.fill(GATE_RUST, (x + 6, lintel + 59, 5, 1))
+    surf.fill(GATE_RUST, (x + 18, lintel + 19, 4, 1))
+    for cy in range(lintel + 2, lintel + 18, 3):          # chain up into the lintel
+        surf.fill(GATE_IRON_L, (x + w // 2, cy, 2, 2))
+
+
 class ForestStage(Stage):
     number = 2
     name = "RUN, BONES, RUN"
-    goal = "일단 숲 끝까지 도망치기"
+    goal = "출구가 어딘지 몰라도, 일단 뛰기"
     music = "forest"
     tip = "자동으로 달립니다. W 점프, S 누르고 있기: 슬라이딩, SPACE 박쥐 공격"
 
@@ -372,10 +446,7 @@ class ForestStage(Stage):
     def draw_obstacle(self, surf, o, cx):
         x, y = int(o.x) - cx, int(o.y)
         if o.kind == "root":
-            pygame.draw.ellipse(surf, OUTLINE, (x - 2, y, o.w + 4, o.h * 2 + 2))
-            pygame.draw.ellipse(surf, BROWN, (x, y + 1, o.w, o.h * 2))
-            pygame.draw.ellipse(surf, (26, 18, 30), (x + 4, y + 5, o.w - 8, o.h * 2 - 6))
-            surf.fill((120, 90, 84), (x + 3, y + 2, o.w - 6, 1))
+            draw_root_tangle(surf, x, y, o.w, o.h)
         elif o.kind == "thorns":
             base = y + o.h
             surf.fill((30, 20, 36), (x, base - 5, o.w, 5))
@@ -387,17 +458,9 @@ class ForestStage(Stage):
             for i in range(2, o.w, 6):
                 surf.set_at((x + i, base - 6), LILAC)
         elif o.kind == "log":
-            # a fallen tree leaning down from the canopy; slide under it
+            # an old gatehouse in the woods, its iron gate jammed just above the ground
             bottom = y + o.h
-            pygame.draw.polygon(surf, OUTLINE, [(x - 30, -10), (x + 18, -10), (x + o.w + 2, bottom + 1), (x - 6, bottom + 1)])
-            pygame.draw.polygon(surf, (70, 50, 56), [(x - 28, -10), (x + 16, -10), (x + o.w, bottom), (x - 4, bottom)])
-            pygame.draw.polygon(surf, (96, 70, 70), [(x - 22, -10), (x - 12, -10), (x + 6, bottom), (x, bottom)])
-            for k in range(30, bottom, 22):
-                surf.fill((48, 34, 42), (x - 2 + int(k * 0.15), k, 12, 2))
-            pygame.draw.ellipse(surf, OUTLINE, (x - 6, bottom - 12, o.w + 8, 14))
-            pygame.draw.ellipse(surf, (150, 120, 100), (x - 4, bottom - 11, o.w + 4, 12))
-            pygame.draw.ellipse(surf, (120, 90, 80), (x + 4, bottom - 8, o.w - 12, 6))
-            surf.fill(MOSS, (x - 2, bottom - 12, 10, 2))
+            draw_portcullis(surf, x, o.w, bottom, GROUND)
             # warning marker under the log
             if int(self.time * 6) % 2 == 0:
                 surf.fill(GOLD, (x + 12, bottom + 3, 3, 3))
@@ -411,7 +474,7 @@ class ForestStage(Stage):
             pygame.draw.rect(surf, DRED, (0, 0, W, H), 2)
 
     def draw_hud_extra(self, surf):
-        hud.objective(surf, "목표: 숲 끝까지 도망치기")
+        hud.objective(surf, "목표: " + self.goal)
         bx, by, bw = 120, 42, 240
         hud.bar(surf, bx, by, bw, 4, self.progress(), LAVENDER)
         sk = art.sprite("skull")

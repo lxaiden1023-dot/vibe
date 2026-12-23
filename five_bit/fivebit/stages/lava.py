@@ -237,7 +237,7 @@ class LavaStage(Stage):
                 self.spawn = (cp[0], cp[1])
                 self.audio.play("checkpoint")
                 self.fx.burst(cp[0] + 4, cp[1] - 6, [CREAM, GOLD, WHITE], 16, 80, 0.6)
-                self.fx.text(cp[0] + 4, cp[1] - 24, "휴, 여기까진 왔네", GOLD, 1.2)
+                self.fx.text(cp[0] + 4, cp[1] - 24, "잠깐 숨 좀 돌리자. 숨은 안 쉬지만", GOLD, 2.0)
                 self.add_score(100)
 
         # fireballs leaping out of the lava

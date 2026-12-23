@@ -651,8 +651,8 @@ class EndingScene(Scene):
     WALK_SPEED = 60
     CROWN_T = 5.0          # the crown drops onto the new king's head
     LINES = [              # (text, time it starts to fade in)
-        ("누가 이겼냐고 묻길래 손을 들었을 뿐인데.", 1.6),
-        ("일단은... 마왕인 척해 보자.", 7.0),
+        ("문은 이제 언제든 열 수 있다.", 1.6),
+        ("그런데, 나갈 이유가 사라졌다.", 7.0),
     ]
     PANEL_T = 9.5          # score panel
     FADE = 0.9
