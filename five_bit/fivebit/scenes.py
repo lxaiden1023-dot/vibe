@@ -294,7 +294,7 @@ class HowToScene(Scene):
             ("NO DAMAGE", "한 번도 맞지 않으면 +2000"),
             ("GRADE", "등급 보너스 S +3000  A +1500  B +500  C 0"),
             ("ALL CLEAR", "+5000, 재도전 없이 깨면 +3000 추가"),
-            ("RANKING", "상위 10위 저장, 한글 이름 입력 가능"),
+            ("RANKING", "모든 기록 저장 (W/S로 넘겨 보기), 한글 이름 입력 가능"),
         ]),
     ]
 
@@ -759,7 +759,7 @@ class EndingScene(Scene):
 
 # ---------------------------------------------------------------------------
 class NameEntryScene(Scene):
-    """Type a name with the keyboard (Korean IME included) for a top-10 score."""
+    """Type a name with the keyboard (Korean IME included) for the ranking."""
 
     BOX = pygame.Rect(110, 108, W - 220, 22)
 
@@ -867,18 +867,32 @@ class NameEntryScene(Scene):
 
 
 class RankingScene(Scene):
-    """Top-10 table. `highlight` is the 1-based rank just entered (or None)."""
+    """The whole table, ROWS at a time (W/S scrolls, A/D jumps a page).
+    `highlight` is the 1-based rank just entered (or None); the view starts on it."""
+    ROWS = 10
 
     def __init__(self, game, highlight, back=None):
         super().__init__(game)
         self.highlight = highlight
         self.back = back
+        self.top = 0
+        if highlight:
+            self.top = self.clamp_top(highlight - 1 - self.ROWS // 2)
         self.stars_surf, _ = gfx.starfield(W, H, 60, 53)
         if back is None:
             game.audio.music("title")
 
+    def clamp_top(self, top):
+        return max(0, min(top, len(self.game.ranking.entries) - self.ROWS))
+
     def update(self, dt, inp):
         super().update(dt, inp)
+        step = (inp.hit("down") - inp.hit("up")) + self.ROWS * (inp.hit("right") - inp.hit("left"))
+        if step:
+            top = self.clamp_top(self.top + step)
+            if top != self.top:
+                self.top = top
+                self.game.audio.play("select")
         if self.t > 0.2 and (inp.hit("confirm") or inp.hit("attack") or inp.hit("back")):
             self.game.audio.play("select")
             if self.back is not None:
@@ -906,8 +920,9 @@ class RankingScene(Scene):
         entries = self.game.ranking.entries
         if not entries:
             font.draw(surf, "아직 이 성의 주인은 아무도 없어", W // 2, r.y + 110, GREY, 1, align="center")
-        for i, e in enumerate(entries):
-            y = r.y + 50 + i * 15
+        for i in range(self.top, min(len(entries), self.top + self.ROWS)):
+            e = entries[i]
+            y = r.y + 50 + (i - self.top) * 15
             hi = self.highlight == i + 1
             if hi:
                 if int(self.t * 4) % 2 == 0:
@@ -924,5 +939,13 @@ class RankingScene(Scene):
             textfont.draw_clipped(surf, e["name"], cols[1][0], y, name_w, col, t=self.t + i * 0.7)
             if i == 0:
                 surf.blit(art.sprite("skull"), (r.x + 30, y - 1))
+        if len(entries) > self.ROWS:
+            last = min(len(entries), self.top + self.ROWS)
+            font.draw(surf, f"{self.top + 1}-{last} / {len(entries)}   W/S: 넘겨 보기   A/D: 10명씩",
+                      W // 2, r.bottom - 26, GREY, 1, align="center")
+            if self.top > 0:
+                surf.fill(LAVENDER, (r.right - 9, r.y + 50, 3, 3))
+            if last < len(entries):
+                surf.fill(LAVENDER, (r.right - 9, r.y + 50 + (self.ROWS - 1) * 15 + 4, 3, 3))
         if self.t > 0.4 and int(self.t * 2) % 2 == 0:
             font.draw(surf, "SPACE 키를 눌러 돌아가기", W // 2, r.bottom - 12, CREAM, 1, OUTLINE, align="center")
