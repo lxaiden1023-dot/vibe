@@ -104,7 +104,7 @@ class TestScoring(unittest.TestCase):
 
 
 class TestRanking(unittest.TestCase):
-    def test_sorting_top10_and_persistence(self):
+    def test_sorting_no_limit_and_persistence(self):
         r = fresh_ranking()
         self.assertEqual(r.high, 0)
         self.assertIsNone(r.rank_for(0))
@@ -112,15 +112,17 @@ class TestRanking(unittest.TestCase):
             r.add(f"P{i}", sc, 2, False, 60)
         self.assertEqual([e["score"] for e in r.entries][:3], [3000, 2000, 1000])
         self.assertEqual(len(r.entries), 10)
-        self.assertIsNone(r.rank_for(50), "lower than the 10th place")
+        self.assertEqual(r.rank_for(50), 11, "no size limit: the 11th place is kept")
         self.assertEqual(r.rank_for(2500), 2)
         self.assertEqual(r.add("abc", 2500, 5, True, 180), 2)
-        self.assertEqual(len(r.entries), 10)
-        self.assertNotIn(100, [e["score"] for e in r.entries])
+        self.assertEqual(len(r.entries), 11)
+        self.assertIn(100, [e["score"] for e in r.entries])
         again = Ranking(r.path)
         self.assertEqual(again.entries, r.entries)
         self.assertEqual(again.last_name, "abc")
         self.assertEqual(again.entries[1]["name"], "abc")
+        self.assertEqual(r.add("low", 50, 1, False, 30), 12)
+        self.assertEqual(len(Ranking(r.path).entries), 12)
 
     def test_damaged_file_is_ignored(self):
         r = fresh_ranking()
@@ -205,11 +207,36 @@ class TestRanking(unittest.TestCase):
         b = pygame.image.tobytes(textfont.render("골", (255, 255, 255)), "RGB")
         self.assertNotEqual(a, b, "different syllables need different glyphs")
 
-    def test_low_score_skips_name_entry(self):
+    def test_eleventh_place_enters_and_the_table_scrolls(self):
+        g, st = start_stage(0)
+        for i in range(25):
+            g.ranking.add("TOP", 90000 + i, 5, True, 100)
+        g.session.score = 10
+        st.player.hurt(99)
+        run(g, 200)
+        g.scene.sel = 1
+        press_once(g, "confirm", 40)
+        self.assertIsInstance(g.scene, scenes.NameEntryScene, "a full table still takes new names")
+        type_keys(g, key=pygame.K_RETURN, frames=40)
+        self.assertIsInstance(g.scene, scenes.RankingScene)
+        self.assertEqual(g.scene.highlight, 26)
+        self.assertEqual(g.scene.top, 16, "the view starts on the new record")
+        press_once(g, "up", 2)
+        self.assertEqual(g.scene.top, 15)
+        press_once(g, "left", 2)
+        self.assertEqual(g.scene.top, 5)
+        press_once(g, "left", 2)
+        self.assertEqual(g.scene.top, 0)
+        press_once(g, "right", 2)
+        press_once(g, "right", 2)
+        self.assertEqual(g.scene.top, 16, "stops at the last page")
+        g.scene.draw(pygame.Surface((480, 270)))
+
+    def test_zero_score_skips_name_entry(self):
         g, st = start_stage(0)
         for i in range(10):
             g.ranking.add("TOP", 90000 + i, 5, True, 100)
-        g.session.score = 10
+        g.session.score = 0
         st.player.hurt(99)
         run(g, 200)
         g.scene.sel = 1

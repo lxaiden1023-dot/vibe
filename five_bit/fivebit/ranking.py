@@ -1,4 +1,4 @@
-"""Local high-score table (top 10) saved as JSON on the player's PC.
+"""Local high-score table (every record kept) saved as JSON on the player's PC.
 
 Location:
   Windows  %APPDATA%\\5-BIT\\ranking.json
@@ -13,7 +13,6 @@ import os
 import sys
 import time
 
-MAX_ENTRIES = 10
 DEFAULT_NAME = "KNIGHT"
 
 
@@ -67,7 +66,7 @@ class Ranking:
         if not isinstance(data, dict):
             return
         rows = [_clean(e) for e in data.get("entries", []) if isinstance(e, dict)]
-        self.entries = sorted([r for r in rows if r], key=lambda r: -r["score"])[:MAX_ENTRIES]
+        self.entries = sorted([r for r in rows if r], key=lambda r: -r["score"])
         name = clean_name(data.get("last_name", ""))
         if name:
             self.last_name = name
@@ -89,11 +88,11 @@ class Ranking:
         return self.entries[0]["score"] if self.entries else 0
 
     def rank_for(self, score):
-        """1-based rank the score would get, or None if it doesn't make the table."""
+        """1-based rank the score would get, or None for a zero score (not recorded).
+        The table has no size limit, so every other score gets a place."""
         if score <= 0:
             return None
-        pos = sum(1 for e in self.entries if e["score"] >= score)
-        return pos + 1 if pos < MAX_ENTRIES else None
+        return sum(1 for e in self.entries if e["score"] >= score) + 1
 
     def add(self, name, score, stage, clear, play_time):
         entry = {"name": clean_name(name) or DEFAULT_NAME, "score": int(score), "stage": stage,
@@ -103,7 +102,6 @@ class Ranking:
         if rank is None:
             return None
         self.entries.insert(rank - 1, entry)
-        del self.entries[MAX_ENTRIES:]
         self.last_name = entry["name"]
         self.save()
         return rank
