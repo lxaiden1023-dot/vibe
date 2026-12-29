@@ -51,7 +51,7 @@ button:hover{background:#e6e7df}button:focus-visible{outline:3px solid #2456a6;o
 .sheet h2{margin:0 0 14px;font-size:27px;line-height:1.2;text-align:center}.small h2{text-align:left}
 .sheet h3{margin:20px 0 4px;font-size:17px}
 .fill{display:flex;justify-content:flex-end;gap:14px;margin:0 0 8px}.fill i{display:inline-block;min-width:44px;padding:0 6px;border-bottom:1px solid;text-align:center;font:400 24px/1 var(--pen);color:#1f4a96}
-#ruleList{margin:0;padding:12px 0 0 1.5em;border-top:2px solid var(--line)}#ruleList li{margin-bottom:11px;font-weight:700}#ruleList span{display:block;font-weight:400;font-size:15px}
+#ruleList{border-top:2px solid var(--line);counter-reset:n}#ruleList li{list-style:none;position:relative;padding-left:1.9em;margin-bottom:9px;counter-increment:n}#ruleList li::before{content:counter(n) ".";position:absolute;left:0;font-weight:700}#ruleList span{display:block;font-size:15px}
 table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid var(--line);padding:4px 8px;text-align:center}th{font-size:14px;font-weight:400;background:#e6e7df}
 td{font:400 25px/1.15 var(--pen);color:#1f4a96}#sum td{height:92px;font-size:34px;padding:4px}#sum td:last-child{overflow:visible}
 #stamp{width:88px;height:88px;margin:-8px auto;display:grid;place-items:center;border:4px double var(--red);border-radius:50%;color:var(--red);font:700 19px/1.15 var(--print);white-space:pre;transform:rotate(-13deg);mix-blend-mode:multiply}
