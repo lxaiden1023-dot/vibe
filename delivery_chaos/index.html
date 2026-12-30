@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>배달 대참사</title>
+<meta name="claude:search" content="A Korean comedy arcade driving game. You ride a red scooter with a swaying tower of jajangmyeon bowls balanced on your helmet, steering through traffic and balancing with the keyboard or touch buttons. Deliver bowls, load a taller stack for more pay, and buy upgrades. Bright yellow sunset city, pseudo-3D road like OutRun.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&display=swap">
+<style>
+:root{color-scheme:light;--red:#d4231c;--deep:#8e120f;--yel:#ffd21f;--ink:#2a1510;--cream:#fff6dc}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;word-break:keep-all;background:#ffb52e;color:var(--ink)}
+body{font:18px/1.45 'Do Hyeon','Apple SD Gothic Neo',sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,.big{font-family:'Black Han Sans','Apple SD Gothic Neo',sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;padding:14px 16px}
+#hud .l,#hud .r{position:absolute;top:14px;display:grid;gap:6px}
+#hud .l{left:16px}#hud .r{right:16px;justify-items:end}
+.tag{background:var(--ink);color:var(--cream);border-radius:10px;padding:5px 12px;width:max-content;font-variant-numeric:tabular-nums}
+#time{font-size:44px;padding:4px 14px;background:var(--red)}
+#time.low{background:var(--yel);color:var(--red)}
+#money{font-size:28px;background:var(--yel);color:var(--ink)}
+#route{position:absolute;left:16px;right:16px;bottom:12px;display:grid;grid-template-columns:1fr minmax(90px,190px);gap:12px;align-items:end;font-size:16px}
+.bar{height:14px;background:var(--ink);border-radius:7px;padding:3px;margin-top:4px}
+.bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--yel)}
+#boost i{background:#ff6a2b}
+#route>div>span{background:var(--ink);color:var(--cream);border-radius:8px;padding:2px 9px;display:inline-block}
+#msg{position:absolute;left:0;right:0;top:20%;text-align:center;font-size:clamp(28px,6vw,58px);color:#fff;-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;opacity:0}
+#msg.on{animation:pop 1.5s both}
+@keyframes pop{0%{transform:scale(.4);opacity:0}12%{transform:scale(1.12);opacity:1}22%,75%{transform:scale(1);opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+#hint{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);background:var(--cream);border-radius:12px;padding:8px 16px;width:max-content;max-width:92%;text-align:center}
+.panel{position:fixed;inset:0;display:flex;align-items:center;overflow:auto;touch-action:pan-y;padding:16px clamp(16px,5vw,64px)}
+.card{width:min(520px,100%);margin:auto 0;background:var(--red);color:var(--cream);border-radius:22px;padding:24px;box-shadow:0 10px 0 var(--deep)}
+#menu .card h1{font-size:clamp(50px,9vw,80px);color:var(--yel)}
+.card p{margin:8px 0 14px}
+.go{display:block;width:100%;min-height:60px;border-radius:14px;background:var(--yel);color:var(--ink);font:400 28px 'Black Han Sans',sans-serif;box-shadow:0 6px 0 #b98a00}
+.go:active{transform:translateY(4px);box-shadow:0 2px 0 #b98a00}
+.keys{display:flex;flex-wrap:wrap;gap:6px 16px;margin:16px 0 0;font-size:16px}
+kbd{font:inherit;background:var(--cream);color:var(--ink);border-radius:6px;padding:1px 8px;box-shadow:0 2px 0 var(--deep)}
+.shop{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.shop button{background:var(--deep);color:var(--cream);border-radius:12px;padding:10px 12px;text-align:left;min-height:84px;line-height:1.25;font-size:15px}
+.shop button b{display:block;font-size:19px;font-weight:400;color:var(--yel)}
+.shop button:disabled{opacity:.62;cursor:default}
+#load,#pause,#over{background:#2a1510a8;justify-content:center}
+#load .card,#over .card,#pause .card{margin:auto}
+#load h2,#over h2,#pause h2{font-size:40px;color:var(--yel)}
+#picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#picks button{background:var(--cream);color:var(--ink);border-radius:14px;padding:12px 6px;min-height:130px;line-height:1.3}
+#picks button.sel{background:var(--yel);box-shadow:0 0 0 5px #fff}
+#picks .big{font-size:40px;color:var(--red);display:block}
+#stats{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:14px 0 18px;font-size:19px}
+#stats b{font-weight:400;color:var(--yel);text-align:right}
+#total{font-size:56px;color:#fff}
+.sub{background:none;color:var(--cream);min-height:44px;width:100%;margin-top:12px;text-decoration:underline}
+#touch{position:fixed;left:14px;right:14px;bottom:76px;display:flex;justify-content:space-between;pointer-events:none}
+#touch div{display:flex;gap:10px;align-items:end}
+#touch button{pointer-events:auto;width:clamp(54px,10vw,84px);height:clamp(54px,10vw,84px);border-radius:50%;background:#2a1510b0;color:var(--cream);font-size:18px;padding:0}
+#touch button.on{background:var(--yel);color:var(--ink)}
+#pbtn{pointer-events:auto;min-width:44px;min-height:44px;font-size:16px}
+@media(max-height:620px){.card{padding:16px}#menu .card h1{font-size:46px}.shop button{min-height:64px}.keys{margin-top:10px}}
+@media(max-width:500px){#time{font-size:32px}#money{font-size:21px}.tag{font-size:16px}#touch{flex-wrap:wrap;gap:10px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div class="l"><div id="time" class="tag big">0</div><div id="bowls" class="tag"></div></div>
+  <div class="r"><div id="money" class="tag big">0원</div><button id="pbtn" class="tag">일시정지 P</button></div>
+  <div id="msg" class="big"></div>
+  <div id="hint" hidden></div>
+  <div id="route"><div><span id="dest"></span><div class="bar" id="dist"><i></i></div></div><div><span>부스터</span><div class="bar" id="boost"><i></i></div></div></div>
+</div>
+
+<div id="touch" hidden>
+  <div><button data-k="ArrowLeft" aria-label="왼쪽으로 운전">◀</button><button data-k="ArrowRight" aria-label="오른쪽으로 운전">▶</button></div>
+  <div><button data-k="ArrowDown">브레이크</button><button data-k="Space">부스터</button></div>
+  <div><button data-k="KeyA">균형 ↶</button><button data-k="KeyD">균형 ↷</button></div>
+</div>
+
+<div id="menu" class="panel"><div class="card">
+  <h1>배달 대참사</h1>
+  <p>짜장면 탑을 머리에 이고 달리세요. 많이 쌓을수록 많이 벌고, 크게 망합니다.</p>
+  <button class="go" id="start">출근하기 (스페이스)</button>
+  <div class="keys"><span><kbd>←</kbd> <kbd>→</kbd> 운전</span><span><kbd>A</kbd> <kbd>D</kbd> 탑 균형</span><span><kbd>스페이스</kbd> 부스터</span><span><kbd>↑</kbd> <kbd>↓</kbd> 속도</span><span><kbd>M</kbd> 소리</span></div>
+  <div class="shop" id="shop"></div>
+  <p id="wallet" style="margin:12px 0 0"></p>
+</div></div>
+
+<div id="load" class="panel" hidden><div class="card">
+  <h2 id="ltitle"></h2><p id="ltext"></p>
+  <div id="picks"></div>
+  <p style="margin:14px 0 0"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 또는 <kbd>←</kbd> <kbd>→</kbd> 후 <kbd>스페이스</kbd></p>
+</div></div>
+
+<div id="pause" class="panel" hidden><div class="card"><h2>잠깐 멈춤</h2><p>면은 계속 불고 있습니다.</p><button class="go" id="resume">계속 달리기 (P)</button><button class="sub" id="quit">퇴근하기</button></div></div>
+
+<div id="over" class="panel" hidden><div class="card">
+  <h2 id="otitle"></h2><p id="otext"></p>
+  <div id="total" class="big"></div><div id="stats"></div>
+  <button class="go" id="again">한 판 더 (스페이스)</button><button class="sub" id="tomenu">가게로 돌아가 업그레이드</button>
+</div></div>
+
+<script src="game.js"></script>
+</body>
+</html>
