@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ringkv</title>
+<style>
+:root{
+  --bg:#14171c;--side:#101317;--line:#252a32;--cur:#1b1f26;--fg:#c9d0da;--dim:#79828f;--faint:#4a525e;
+  --kw:#d98a9e;--ty:#e0bd7c;--fn:#82b4ea;--st:#9cc48a;--nu:#d99a6c;--mac:#6fc3bd;--at:#a99bdc;--ok:#7fbf7a;--warn:#dfb45f;
+  --mono:"JetBrains Mono","Cascadia Code","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+  --fs:14px;--lh:22px;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);overscroll-behavior:none}
+body{font:var(--fs)/var(--lh) var(--mono);font-variant-ligatures:none;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  display:grid;grid-template:minmax(0,1fr) 25px / 232px minmax(0,1fr) 400px;grid-template-areas:"side main asm" "stat stat stat"}
+#side{grid-area:side;background:var(--side);border-right:1px solid var(--line);padding:10px 0;overflow:hidden;font-size:12.5px;cursor:default}
+#side .r{height:23px;line-height:23px;white-space:pre;padding-right:12px;color:#9aa3b0;display:flex;justify-content:space-between}
+#side .d{color:var(--dim)} #side .root{color:var(--fg);font-weight:600}
+#side .f:hover{background:#171b21} #side .on{background:#20262e;color:#fff} #side .m{color:var(--warn)}
+#main{grid-area:main;display:grid;grid-template-rows:36px 25px minmax(0,1fr) 31%;min-width:0}
+#tabs{display:flex;background:var(--side);border-bottom:1px solid var(--line);font-size:12.5px;line-height:35px;overflow:hidden;cursor:default}
+#tabs div{padding:0 18px;border-right:1px solid var(--line);color:var(--dim);white-space:nowrap}
+#tabs .on{background:var(--bg);color:#fff;height:36px}
+#tabs i{font-style:normal;color:var(--warn);margin-left:8px;font-size:10px}
+#crumb{font-size:12px;line-height:25px;color:var(--dim);padding:0 18px;white-space:nowrap;overflow:hidden}
+#ed{position:relative;overflow:hidden;cursor:text}
+#code{position:absolute;left:0;right:0;top:0;padding-bottom:40px}
+.l{height:var(--lh);white-space:pre;padding-left:72px;position:relative}
+.l::before{content:attr(data-n);position:absolute;left:0;width:46px;text-align:right;color:var(--faint)}
+.l.new::after{content:"";position:absolute;left:55px;top:0;width:3px;height:100%;background:#4f8a54}
+.l.cur{background:var(--cur)} .l.cur::before{color:var(--fg)}
+#caret{position:absolute;width:2px;height:18px;margin-top:2px;background:#e8edf4;animation:b 1.06s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+#pop{position:absolute;display:none;z-index:3;background:#1b2027;border:1px solid #353c47;box-shadow:0 6px 18px #0008;font-size:13px;width:380px;max-width:80vw}
+#pop div{display:flex;gap:10px;padding:0 9px;height:22px;white-space:nowrap;overflow:hidden}
+#pop div:first-child{background:#2a3441} #pop em{font-style:normal;color:var(--dim);margin-left:auto;font-size:11.5px} #pop b{width:12px;font-weight:400;color:var(--at)}
+.k{color:var(--kw)}.t{color:var(--ty)}.f_{color:var(--fn)}.s{color:var(--st)}.n{color:var(--nu)}.m_{color:var(--mac)}.a{color:var(--at)}.c{color:#69737f;font-style:italic}
+#term{border-top:1px solid var(--line);background:var(--side);overflow:hidden;position:relative;font-size:12.5px;line-height:19px}
+#tl{position:absolute;left:18px;right:12px;bottom:8px;white-space:pre}
+#tl div{min-height:19px;overflow:hidden}
+.g{color:var(--ok)}.y{color:var(--warn)}.b{color:var(--fn)}.x{color:var(--dim)}.w{color:#fff;font-weight:600}
+#asm{grid-area:asm;border-left:1px solid var(--line);background:var(--side);overflow:hidden;position:relative;font-size:12px;line-height:19px;cursor:default}
+#asm header{position:absolute;z-index:1;top:0;left:0;right:0;height:36px;line-height:35px;padding:0 14px;color:var(--dim);background:var(--side);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden}
+#al{position:absolute;top:44px;left:14px;right:0;white-space:pre} #al .hot{background:#1d242c}
+#stat{grid-area:stat;display:flex;gap:20px;padding:0 14px;font-size:11.5px;line-height:24px;color:#9aa3b0;background:#1a1e25;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;cursor:default}
+#stat .sp{flex:1}
+@media(max-width:1180px){body{grid-template-columns:210px minmax(0,1fr);grid-template-areas:"side main" "stat stat"}#asm{display:none}}
+@media(max-width:760px){:root{--fs:12px;--lh:19px}body{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "stat"}#side,.opt{display:none}.l{padding-left:48px}.l::before{width:32px}.l.new::after{left:38px}#term{font-size:10.5px;line-height:16px}#tl div{min-height:16px}#caret{height:15px}}
+</style>
+</head>
+<body>
+<nav id="side"></nav>
+<main id="main">
+  <div id="tabs"></div><div id="crumb"></div>
+  <div id="ed"><div id="code"></div><div id="caret"></div><div id="pop"></div></div>
+  <div id="term"><div id="tl"></div></div>
+</main>
+<aside id="asm"><header id="ah"></header><div id="al"></div></aside>
+<footer id="stat"><span>⎇ feat/lease-reads</span><span id="chk"></span><span class="sp"></span><span id="pos"></span><span class="opt">Spaces: 4</span><span class="opt">UTF-8</span><span class="opt">LF</span><span id="lang"></span></footer>
+
+<script type="text/plain" data-path="src/sync/deque.rs" data-start="48">
+//! Bounded Chase-Lev work-stealing deque.
+//!
+//! The owner pushes and pops at `bottom`; thieves race on `top`.
+//! Memory orderings follow Lê et al., PPoPP '13.
+
+use core::cell::UnsafeCell;
+use core::marker::PhantomData;
+use core::mem::MaybeUninit;
+use core::sync::atomic::{fence, AtomicIsize, Ordering::*};
+use std::sync::Arc;
+
+use crate::sync::CachePadded;
+
+struct Inner<T, const N: usize> {
+    top: CachePadded<AtomicIsize>,
+    bottom: CachePadded<AtomicIsize>,
+    slots: Box<[UnsafeCell<MaybeUninit<T>>; N]>,
+}
+
+// SAFETY: a slot is only read by the thread that wins the CAS on `top`,
+// or by the unique owner while `bottom` excludes every thief.
+unsafe impl<T: Send, const N: usize> Sync for Inner<T, N> {}
+unsafe impl<T: Send, const N: usize> Send for Inner<T, N> {}
+
+pub struct Worker<T, const N: usize> {
+    inner: Arc<Inner<T, N>>,
+    _not_sync: PhantomData<*mut ()>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Steal<T> {
+    Empty,
+    Retry,
+    Success(T),
+}
+
+impl<T, const N: usize> Inner<T, N> {
+    const MASK: isize = {
+        assert!(N.is_power_of_two(), "capacity must be 2^k");
+        N as isize - 1
+    };
+
+    #[inline(always)]
+    unsafe fn slot(&self, index: isize) -> *mut MaybeUninit<T> {
+        self.slots.get_unchecked((index & Self::MASK) as usize).get()
+    }
+}
+
+impl<T: Send, const N: usize> Worker<T, N> {
+    pub fn push(&self, value: T) -> Result<(), T> {
+        let bottom = self.inner.bottom.load(Relaxed);
+        let top = self.inner.top.load(Acquire);
+
+        if bottom.wrapping_sub(top) >= N as isize {
+            return Err(value);
+        }
+
+        unsafe { self.inner.slot(bottom).write(MaybeUninit::new(value)) };
+        fence(Release);
+        self.inner.bottom.store(bottom.wrapping_add(1), Relaxed);
+        Ok(())
+    }
+
+    pub fn pop(&self) -> Option<T> {
+        let bottom = self.inner.bottom.load(Relaxed).wrapping_sub(1);
+        self.inner.bottom.store(bottom, Relaxed);
+
+        // Store-load barrier: thieves must observe the reservation
+        // before we sample `top`, otherwise both sides take the slot.
+        fence(SeqCst);
+        let top = self.inner.top.load(Relaxed);
+
+        if top > bottom {
+            self.inner.bottom.store(bottom.wrapping_add(1), Relaxed);
+            return None;
+        }
+
+        let value = unsafe { self.inner.slot(bottom).read() };
+        if top != bottom {
+            return Some(unsafe { value.assume_init() });
+        }
+
+        // Last element: arbitrate with concurrent thieves through `top`.
+        let won = self
+            .inner
+            .top
+            .compare_exchange(top, top.wrapping_add(1), SeqCst, Relaxed)
+            .is_ok();
+        self.inner.bottom.store(bottom.wrapping_add(1), Relaxed);
+        won.then(|| unsafe { value.assume_init() })
+    }
+
+    pub fn steal(&self) -> Steal<T> {
+        let top = self.inner.top.load(Acquire);
+        fence(SeqCst);
+        let bottom = self.inner.bottom.load(Acquire);
+
+        if top >= bottom {
+            return Steal::Empty;
+        }
+
+        // Speculative read; only materialised if the CAS below succeeds.
+        let value = unsafe { self.inner.slot(top).read_volatile() };
+        match self.inner.top.compare_exchange(top, top.wrapping_add(1), SeqCst, Relaxed) {
+            Ok(_) => Steal::Success(unsafe { value.assume_init() }),
+            Err(_) => Steal::Retry,
+        }
+    }
+}
+</script>
+
+<script type="text/plain" data-path="src/raft/replicate.rs" data-start="12">
+//! Leader-side log replication with pipelining and lease-based reads.
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use tokio::sync::{mpsc, watch};
+use tracing::{debug, instrument, warn};
+
+use crate::raft::{Entry, LogIndex, NodeId, RaftError, Term};
+use crate::storage::LogStore;
+
+const MAX_INFLIGHT: usize = 256;
+const MAX_BATCH_BYTES: usize = 1 << 20;
+const CLOCK_DRIFT_BOUND: Duration = Duration::from_millis(15);
+
+#[derive(Debug, Clone, Copy)]
+enum Progress {
+    Probe { next: LogIndex },
+    Replicate { matched: LogIndex, next: LogIndex, inflight: usize },
+    Snapshot { last_included: LogIndex },
+}
+
+pub struct Replicator<S: LogStore> {
+    term: Term,
+    commit: watch::Sender<LogIndex>,
+    peers: BTreeMap<NodeId, Progress>,
+    acks: BTreeMap<NodeId, Instant>,
+    lease: Duration,
+    store: S,
+}
+
+impl<S: LogStore> Replicator<S> {
+    /// Highest index replicated on a majority *and* written in this term.
+    /// Committing older terms by counting is unsafe (Raft §5.4.2).
+    fn quorum_index(&self) -> Option<LogIndex> {
+        let mut matched: Vec<LogIndex> = self
+            .peers
+            .values()
+            .map(|progress| match *progress {
+                Progress::Replicate { matched, .. } => matched,
+                _ => LogIndex::ZERO,
+            })
+            .chain(std::iter::once(self.store.last_index()))
+            .collect();
+
+        let mid = matched.len() / 2;
+        let (_, candidate, _) = matched.select_nth_unstable_by(mid, |a, b| b.cmp(a));
+        (self.store.term_at(*candidate) == Some(self.term)).then_some(*candidate)
+    }
+
+    #[instrument(skip_all, fields(peer = %peer, term = %self.term))]
+    pub async fn replicate(
+        &mut self,
+        peer: NodeId,
+        tx: &mpsc::Sender<AppendEntries>,
+    ) -> Result<(), RaftError> {
+        let progress = self.peers.get_mut(&peer).ok_or(RaftError::UnknownPeer(peer))?;
+
+        while let Progress::Replicate { next, inflight, .. } = progress {
+            if *inflight >= MAX_INFLIGHT || *next > self.store.last_index() {
+                break;
+            }
+
+            let previous = next.saturating_prev();
+            let Some(previous_term) = self.store.term_at(previous) else {
+                warn!(%next, "log compacted past follower, falling back to snapshot");
+                *progress = Progress::Snapshot { last_included: self.store.first_index() };
+                break;
+            };
+
+            let entries: Vec<Entry> = self.store.read(*next, MAX_BATCH_BYTES).await?;
+            let advance = entries.len() as u64;
+            tx.send(AppendEntries {
+                term: self.term,
+                previous,
+                previous_term,
+                commit: *self.commit.borrow(),
+                entries,
+            })
+            .await
+            .map_err(|_| RaftError::TransportClosed(peer))?;
+
+            // Optimistic advance; a rejection rewinds us into Probe.
+            *next += advance;
+            *inflight += 1;
+        }
+        Ok(())
+    }
+
+    pub fn on_ack(&mut self, peer: NodeId, index: LogIndex, sent_at: Instant) {
+        if let Some(Progress::Replicate { matched, inflight, .. }) = self.peers.get_mut(&peer) {
+            *matched = (*matched).max(index);
+            *inflight = inflight.saturating_sub(1);
+        }
+        self.acks.insert(peer, sent_at);
+
+        if let Some(index) = self.quorum_index() {
+            self.commit.send_if_modified(|commit| {
+                let advanced = index > *commit;
+                if advanced {
+                    debug!(from = %commit, to = %index, "commit advanced");
+                    *commit = index;
+                }
+                advanced
+            });
+        }
+    }
+
+    /// Serve a linearizable read locally while a quorum lease is held.
+    pub fn lease_valid(&self, now: Instant) -> bool {
+        let horizon = self.lease.saturating_sub(CLOCK_DRIFT_BOUND);
+        let fresh = self
+            .acks
+            .values()
+            .filter(|&&sent_at| now.saturating_duration_since(sent_at) < horizon)
+            .count();
+        fresh + 1 > (self.peers.len() + 1) / 2
+    }
+}
+</script>
+
+<script type="text/plain" data-path="src/index/probe.rs" data-start="9">
+//! SIMD group probing for the open-addressed primary index.
+
+use core::arch::x86_64::*;
+
+const GROUP: usize = 32;
+const EMPTY: u8 = 0b1111_1111;
+const DELETED: u8 = 0b1000_0000;
+
+#[derive(Clone, Copy)]
+struct BitMask(u32);
+
+impl Iterator for BitMask {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        if self.0 == 0 {
+            return None;
+        }
+        let bit = self.0.trailing_zeros() as usize;
+        self.0 &= self.0 - 1;
+        Some(bit)
+    }
+}
+
+/// Triangular probing visits every group exactly once when the
+/// number of groups is a power of two.
+struct ProbeSeq {
+    mask: usize,
+    offset: usize,
+    stride: usize,
+}
+
+impl ProbeSeq {
+    #[inline]
+    fn advance(&mut self) {
+        self.stride += GROUP;
+        debug_assert!(self.stride <= self.mask, "probe sequence exhausted");
+        self.offset = (self.offset + self.stride) & self.mask;
+    }
+}
+
+#[inline]
+#[target_feature(enable = "avx2")]
+unsafe fn match_byte(group: __m256i, needle: u8) -> BitMask {
+    let equal = _mm256_cmpeq_epi8(group, _mm256_set1_epi8(needle as i8));
+    BitMask(_mm256_movemask_epi8(equal) as u32)
+}
+
+/// Folded 64x64 -> 128 multiply; passes SMHasher at this key size.
+#[inline]
+const fn mix(lhs: u64, rhs: u64) -> u64 {
+    let wide = (lhs as u128).wrapping_mul(rhs as u128);
+    (wide as u64) ^ ((wide >> 64) as u64)
+}
+
+impl<K: Eq + Hash, V> Table<K, V> {
+    /// # Safety
+    /// The caller must have verified AVX2 support and must hold an
+    /// epoch guard that outlives the returned reference.
+    #[target_feature(enable = "avx2,bmi1")]
+    pub unsafe fn find<'g>(&self, key: &K, _guard: &'g Guard) -> Option<&'g V> {
+        let hash = mix(self.hasher.hash_one(key), 0x9E37_79B9_7F4A_7C15);
+        let tag = (hash >> 57) as u8;
+        let mut probe = ProbeSeq {
+            mask: self.mask,
+            offset: hash as usize & self.mask,
+            stride: 0,
+        };
+
+        loop {
+            let control = self.control.as_ptr().add(probe.offset);
+            let group = _mm256_loadu_si256(control.cast());
+
+            for bit in match_byte(group, tag) {
+                let index = (probe.offset + bit) & self.mask;
+                let bucket = &*self.buckets.as_ptr().add(index);
+                if likely(bucket.key == *key) {
+                    return Some(&bucket.value);
+                }
+            }
+
+            // An empty control byte terminates the chain: the key
+            // would have been inserted here had it been present.
+            if match_byte(group, EMPTY).0 != 0 {
+                return None;
+            }
+
+            probe.advance();
+            _mm_prefetch::<_MM_HINT_T0>(self.control.as_ptr().add(probe.offset).cast());
+        }
+    }
+}
+</script>
+
+<script type="text/plain" data-path="bpf/fsync_lat.bpf.c" data-start="10">
+// SPDX-License-Identifier: GPL-2.0
+// Per-cgroup fsync latency histogram, attributed to the WAL writer.
+#include "vmlinux.h"
+#include <bpf/bpf_helpers.h>
+#include <bpf/bpf_tracing.h>
+#include <bpf/bpf_core_read.h>
+
+#define MAX_SLOTS 27
+#define SLOW_NS   (8 * 1000 * 1000ULL)
+
+struct hist {
+    __u64 slots[MAX_SLOTS];
+    __u64 total_ns;
+};
+
+struct slow_event {
+    __u64 cgroup;
+    __u64 delta_ns;
+    __u32 tgid;
+    __s32 stack_id;
+    char comm[TASK_COMM_LEN];
+};
+
+struct {
+    __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
+    __type(key, int);
+    __type(value, __u64);
+} start SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_LRU_PERCPU_HASH);
+    __uint(max_entries, 4096);
+    __type(key, __u64);
+    __type(value, struct hist);
+} hists SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_RINGBUF);
+    __uint(max_entries, 1 << 18);
+} events SEC(".maps");
+
+const volatile __u32 target_tgid = 0;
+static const struct hist zero_hist;
+
+/* Branch-free log2; the verifier rejects an unbounded loop here. */
+static __always_inline __u32 log2_u64(__u64 value)
+{
+    __u32 shift, result;
+
+    result = (value > 0xFFFFFFFF) << 5; value >>= result;
+    shift = (value > 0xFFFF) << 4; value >>= shift; result |= shift;
+    shift = (value > 0xFF) << 3; value >>= shift; result |= shift;
+    shift = (value > 0xF) << 2; value >>= shift; result |= shift;
+    shift = (value > 0x3) << 1; value >>= shift; result |= shift;
+    return result | (value >> 1);
+}
+
+SEC("fentry/vfs_fsync_range")
+int BPF_PROG(fsync_enter, struct file *file)
+{
+    struct task_struct *task = bpf_get_current_task_btf();
+    __u64 *ts;
+
+    if (target_tgid && task->tgid != target_tgid)
+        return 0;
+
+    ts = bpf_task_storage_get(&start, task, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
+    if (ts)
+        *ts = bpf_ktime_get_ns();
+    return 0;
+}
+
+SEC("fexit/vfs_fsync_range")
+int BPF_PROG(fsync_exit, struct file *file)
+{
+    struct task_struct *task = bpf_get_current_task_btf();
+    __u64 cgroup = bpf_get_current_cgroup_id();
+    struct slow_event *event;
+    struct hist *hist;
+    __u64 *ts, delta;
+    __u32 slot;
+
+    ts = bpf_task_storage_get(&start, task, 0, 0);
+    if (!ts || !*ts)
+        return 0;
+    delta = bpf_ktime_get_ns() - *ts;
+    *ts = 0;
+
+    hist = bpf_map_lookup_elem(&hists, &cgroup);
+    if (!hist) {
+        bpf_map_update_elem(&hists, &cgroup, &zero_hist, BPF_NOEXIST);
+        hist = bpf_map_lookup_elem(&hists, &cgroup);
+        if (!hist)
+            return 0;
+    }
+
+    slot = log2_u64(delta / 1000);
+    if (slot >= MAX_SLOTS)
+        slot = MAX_SLOTS - 1;
+    hist->slots[slot]++;
+    hist->total_ns += delta;
+
+    if (delta < SLOW_NS)
+        return 0;
+
+    event = bpf_ringbuf_reserve(&events, sizeof(*event), 0);
+    if (!event)
+        return 0;
+    event->cgroup = cgroup;
+    event->delta_ns = delta;
+    event->tgid = task->tgid;
+    event->stack_id = -1;
+    bpf_get_current_comm(&event->comm, sizeof(event->comm));
+    bpf_ringbuf_submit(event, 0);
+    return 0;
+}
+
+char LICENSE[] SEC("license") = "GPL";
+</script>
+
+<script>
+'use strict';
+const CHARS_PER_KEY = 3;      // 키 한 번에 찍히는 평균 글자 수 (크게 하면 더 빨라짐)
+const LINES_PER_BUILD = 9;    // 몇 줄마다 아래 터미널이 돌아갈지
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const rnd = (a,b) => a + Math.floor(Math.random()*(b-a+1));
+const pick = a => a[rnd(0,a.length-1)];
+
+/* ---------- source files ---------- */
+const KW = new Set(('use pub struct enum impl for fn let mut const unsafe return if else match while loop in as self Self crate super where async await type break continue true false static move ref dyn '+
+  'int char void volatile sizeof __u64 __u32 __s32 __always_inline').split(' '));
+const TOK = /(\/\/.*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|<[a-z_\/]+\.h>)|(#!?\[[^\n]*\]|#\w+|'[a-z_]\w*(?!'))|(\b\d[\w]*)|([A-Za-z_]\w*!(?!=))|([A-Za-z_]\w*)/g;
+function tokenize(text){
+  const out = [];
+  for(const m of text.matchAll(TOK)){
+    let c = m[1]?'c':m[2]?'s':m[3]?'a':m[4]?'n':m[5]?'m_':'';
+    if(!c){
+      const w = m[0];
+      if(KW.has(w)) c='k';
+      else if(/^\s*(\(|::<)/.test(text.slice(m.index+w.length, m.index+w.length+4))) c = /^[A-Z]/.test(w)?'t':'f_';
+      else if(/^[A-Z_]/.test(w)) c='t';
+      else continue;
+    }
+    out.push([m.index, m.index+m[0].length, c]);
+  }
+  return out;
+}
+const files = [...document.querySelectorAll('script[data-path]')].map(s => {
+  const text = s.textContent.trim()+'\n', lines = [0];
+  for(let i=0;i<text.length;i++) if(text[i]==='\n' && i+1<text.length) lines.push(i+1);
+  const start = lines[+s.dataset.start];
+  return {path:s.dataset.path, name:s.dataset.path.split('/').pop(), text, lines, toks:tokenize(text), start, pos:start, seen:+s.dataset.start, asm:[], dirty:false};
+});
+const words = [...new Set(files.flatMap(f => f.text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g,'').match(/[A-Za-z_]\w{4,}/g)))].filter(w=>!KW.has(w));
+let F = files[0], opened = [F];
+
+const lineAt = (f,p) => { let a=0,b=f.lines.length-1; while(a<b){const m=(a+b+1)>>1; f.lines[m]<=p?a=m:b=m-1} return a; };
+function lineHTML(f,n,end){
+  const a=f.lines[n]; let b = n+1<f.lines.length ? f.lines[n+1]-1 : f.text.length-1;
+  b = Math.min(b,end); let h='', p=a;
+  for(const [s,e,c] of f.toks){
+    if(e<=a) continue; if(s>=b) break;
+    const x=Math.max(s,a), y=Math.min(e,b);
+    h += esc(f.text.slice(p,x))+`<span class="${c}">${esc(f.text.slice(x,y))}</span>`; p=y;
+  }
+  return h+esc(f.text.slice(p,Math.max(p,b)));
+}
+
+/* ---------- editor ---------- */
+const code=$('code'), caret=$('caret'), pop=$('pop'), ed=$('ed');
+let chW=8, lh=22;
+function measure(){
+  const s=document.createElement('span'); s.textContent='0'.repeat(50); s.style.cssText='position:absolute;visibility:hidden'; ed.append(s);
+  chW=s.getBoundingClientRect().width/50; s.remove(); lh=parseFloat(getComputedStyle(ed).lineHeight);
+}
+function draw(from){
+  const last=lineAt(F,F.pos), first=lineAt(F,F.start);
+  while(code.children.length>last+1) code.lastChild.remove();
+  for(let n=Math.min(from,last);n<=last;n++){
+    let d=code.children[n];
+    if(!d){ d=document.createElement('div'); d.dataset.n=n+1; code.append(d); }
+    d.className='l'+(n>=first?' new':'')+(n===last?' cur':''); d.innerHTML=lineHTML(F,n,F.pos);
+  }
+  place();
+}
+function place(){
+  const n=lineAt(F,F.pos), col=F.pos-F.lines[n], pad=parseFloat(getComputedStyle(code.lastChild).paddingLeft);
+  const top=Math.min(0, ed.clientHeight*0.64-(n+1)*lh);
+  const x=pad+col*chW, over=Math.max(0, x-ed.clientWidth+30);
+  code.style.transform=`translate(${-over}px,${top}px)`; code.style.width=`calc(100% + ${over}px)`;
+  caret.style.transform=`translate(${x-over}px,${top+n*lh}px)`;
+  caret.style.animation='none'; caret.offsetWidth; caret.style.animation='';
+  $('pos').textContent=`Ln ${n+1}, Col ${col+1}`;
+  const before=F.text.slice(0,F.pos), fn=[...before.matchAll(/\bfn (\w+)|BPF_PROG\((\w+)/g)].pop(), im=[...before.matchAll(/^(?:unsafe )?(?:impl|struct)\b[^\n{]*/gm)].pop();
+  $('crumb').textContent=['ringkv',...F.path.split('/'),im&&im[0].trim(),fn&&(fn[1]||fn[2])].filter(Boolean).join('  ›  ');
+  suggest(x-over, top+(n+1)*lh);
+}
+function wordAt(){
+  let a=F.pos; while(a>0&&/\w/.test(F.text[a-1])) a--;
+  let b=F.pos; while(/\w/.test(F.text[b])) b++;
+  return [a,b];
+}
+let typing=false;
+function suggest(x,y){
+  const [a,b]=wordAt(), pre=F.text.slice(a,F.pos), full=F.text.slice(a,b);
+  const ls=F.text.lastIndexOf('\n',F.pos-1)+1, line=F.text.slice(ls,F.pos);
+  const quiet=/\/\/|\/\*|^#|"[^"]*$/.test(line);
+  if(!typing||quiet||pre.length<2||b===F.pos||full.length<5||KW.has(full)){ pop.style.display='none'; return; }
+  const key=pre.slice(0,2).toLowerCase();
+  const list=[full,...words.filter(w=>w!==full&&w.toLowerCase().startsWith(key))].slice(0,7);
+  pop.innerHTML=list.map(w=>{
+    const up=/^[A-Z]/.test(w), cst=/^[A-Z0-9_]+$/.test(w), c=F.text[F.text.indexOf(w)+w.length]==='(';
+    return `<div><b>${cst?'c':up?'T':c?'ƒ':'x'}</b><span><span class="b">${esc(w.slice(0,pre.length))}</span>${esc(w.slice(pre.length))}</span><em>${cst?'const':up?'type':c?'method':'binding'}</em></div>`}).join('');
+  pop.style.display='block';
+  const h=pop.offsetHeight; 
+  pop.style.left=Math.max(0,Math.min(x-pre.length*chW-28, ed.clientWidth-pop.offsetWidth-8))+'px';
+  pop.style.top=(y+h>ed.clientHeight? y-lh-h-2 : y+2)+'px';
+}
+
+/* ---------- tree, tabs, status ---------- */
+const TREE=['ringkv','bpf/','  @fsync_lat.bpf.c','  vmlinux.h','benches/','  ycsb.rs','  steal.rs','src/','  index/','    epoch.rs','    mod.rs','    @probe.rs','  raft/','    election.rs','    mod.rs','    @replicate.rs','    snapshot.rs','  storage/','    compaction.rs','    sstable.rs','    wal.rs','  sync/','    @deque.rs','    mod.rs','  lib.rs','tests/','  jepsen_register.rs','  loom_deque.rs','build.rs','Cargo.lock','Cargo.toml'];
+function chrome(){
+  $('side').innerHTML=TREE.map((t,i)=>{
+    const at=t.includes('@'), name=t.trim().replace('@',''), f=at&&files.findIndex(f=>f.name===name), ind=' '.repeat(2+t.search(/\S/)*1+(i?1:0));
+    const dir=!i||name.endsWith('/');
+    return `<div class="r ${!i?'root':dir?'d':'f'}${at&&files[f]===F?' on':''}"${at?` data-f="${f}"`:''}><span>${ind}${dir?'▾ ':'  '}${name.replace('/','')}</span>${at&&files[f].pos>files[f].start?'<span class="m">M</span>':''}</div>`}).join('');
+  $('tabs').innerHTML=opened.map(f=>`<div data-f="${files.indexOf(f)}" class="${f===F?'on':''}">${f.name}${f.dirty?'<i>●</i>':''}</div>`).join('');
+  $('lang').textContent=F.name.endsWith('.c')?'C':'Rust'; document.title=F.name+' — ringkv';
+  $('ah').textContent=F.name.endsWith('.c')?'llvm-objdump -d  ·  bpfel':'x86-64  ·  -O3 -C target-cpu=znver4';
+}
+function check(busy){ $('chk').textContent=busy?'◌ checking…':'✓ 0 errors  0 warnings'; }
+function open(f){
+  F=f; if(!opened.includes(f)) opened.push(f);
+  typing=false; code.innerHTML=''; draw(0); chrome(); drawAsm();
+}
+
+/* ---------- disassembly pane ---------- */
+const R=['rax','rbx','rcx','rdx','rsi','rdi','r8','r9','r10','r11','r12','r14','r15'];
+const off=()=>'0x'+(rnd(1,31)*8).toString(16);
+const X86=[
+  [/compare_exchange/,()=>[['lea',`rcx, [rax + 1]`],['lock cmpxchg',`qword ptr [${pick(R)}], rcx`],['sete','dl']]],
+  [/fence\(SeqCst\)/,()=>[['mfence','']]],
+  [/_mm256_loadu/,()=>[['vmovdqu',`ymm0, ymmword ptr [${pick(R)} + ${pick(R)}]`]]],
+  [/cmpeq|movemask|match_byte/,()=>[['vpbroadcastb','ymm1, xmm1'],['vpcmpeqb','ymm2, ymm0, ymm1'],['vpmovmskb','eax, ymm2']]],
+  [/trailing_zeros/,()=>[['tzcnt',`ecx, eax`]]],[/- 1;|& self/,()=>[['blsr','eax, eax'],['and',`${pick(R)}, ${pick(R)}`]]],
+  [/prefetch/,()=>[['prefetcht0',`byte ptr [${pick(R)} + ${off()}]`]]],[/wrapping_mul/,()=>[['mulx','rdx, rax, rsi'],['xor','rax, rdx']]],
+  [/\.await|\.send|\.read\(/,()=>[['mov',`rdi, r14`],['call',`qword ptr [rax + ${off()}]`],['test','al, al'],['jne',`.LBB${rnd(3,40)}_${rnd(1,60)}`]]],
+  [/\bif\b|while|match /,()=>[['cmp',`${pick(R)}, ${pick(R)}`],[pick(['jae','jne','je','jle']),`.LBB${rnd(3,40)}_${rnd(1,60)}`]]],
+  [/load|let |=/,()=>[['mov',`${pick(R)}, qword ptr [${pick(R)} + ${off()}]`],['lea',`${pick(R)}, [${pick(R)} + ${pick(R)}*8]`]]],
+  [/return|Ok\(|None|Some/,()=>[['vzeroupper',''],['pop','rbx'],['ret','']]],
+];
+const B=()=>'r'+rnd(0,9);
+const BPF=[
+  [/bpf_\w+\(/,()=>[['r1','= r6'],['r2','= r10'],['r2',`+= -${rnd(1,8)*8}`],['call',String(rnd(1,211))]]],
+  [/\bif\b/,()=>[['if',`${B()} ${pick(['==','!=','>'])} 0x0 goto +0x${rnd(2,90).toString(16)}`]]],
+  [/->|\*ts/,()=>[[B(),`= *(u64 *)(${B()} + 0x${(rnd(0,20)*8).toString(16)})`],['*(u64 *)',`(r10 - 0x${(rnd(1,8)*8).toString(16)}) = ${B()}`]]],
+  [/>>|<</,()=>[[B(),`>>= ${B()}`],[B(),`|= ${B()}`]]],[/return/,()=>[['r0','= 0x0'],['exit','']]],
+];
+let addr=0x41a30;
+function asmFor(f,n){
+  const src=f.text.slice(f.lines[n],f.lines[n+1]??f.text.length), c=f.name.endsWith('.c');
+  if(/^\s*(\/\/|\/\*|#|use )/.test(src)) return;
+  const fn=src.match(/\bfn (\w+)|BPF_PROG\((\w+)/), add=h=>f.asm.push([n,h]);
+  if(fn){ add(`<span class="f_">&lt;ringkv::${f.name.split('.')[0]}::${fn[1]||fn[2]}&gt;:</span>`); if(!c) [['push','rbp'],['mov','rbp, rsp'],['sub',`rsp, ${off()}`]].forEach(i=>put(add,i,c)); return; }
+  const r=(c?BPF:X86).find(r=>r[0].test(src)); if(r) r[1]().forEach(i=>put(add,i,c));
+}
+function put(add,[op,arg],c){
+  addr+=c?8:rnd(2,7);
+  add(`<span class="x">${addr.toString(16)}</span>  <span class="k">${op.padEnd(c?5:13)}</span>${esc(arg).replace(/0x[\da-f]+/g,'<span class="n">$&</span>').replace(/\.LBB\w+/g,'<span class="t">$&</span>')}`);
+}
+function drawAsm(){
+  const max=Math.max(5,Math.floor(($('asm').clientHeight-60)/19)), v=F.asm.slice(-max), cur=v.length&&v[v.length-1][0];
+  $('al').innerHTML=v.map(([n,h])=>`<div class="${n===cur?'hot':''}">${h}</div>`).join('');
+}
+
+/* ---------- terminal ---------- */
+const tl=$('tl'), PROMPT='<span class="b">~/src/ringkv</span> <span class="g">feat/lease-reads</span> <span class="w">❯</span> ';
+const say=h=>{ const d=document.createElement('div'); d.innerHTML=h; tl.append(d); while(tl.children.length>60) tl.firstChild.remove(); return d; };
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const G=(v,t)=>`<span class="g">${v.padStart(12)}</span> ${t}`;
+const sec=(a,b)=>(a+Math.random()*(b-a)).toFixed(2)+'s';
+const num=(a,b)=>rnd(a,b).toLocaleString('en-US');
+const JOBS=[
+  ['cargo clippy --all-targets -- -D warnings',()=>[[500,G('Checking','ringkv v0.9.2 (~/src/ringkv)')],[1700,G('Finished',`\`dev\` profile [unoptimized + debuginfo] in ${sec(1.6,3)}`)]]],
+  ['RUSTFLAGS="--cfg loom" cargo test --release --test loom_deque',()=>[[400,G('Compiling','ringkv v0.9.2 (~/src/ringkv)')],[1900,G('Finished',`\`release\` profile [optimized] in ${sec(4,8)}`)],[200,'running 4 tests'],
+    ...['push_pop_single_owner','steal_races_last_element','two_thieves_linearizable','wraparound_index'].map(t=>[rnd(250,800),`test ${t} ... <span class="g">ok</span>   <span class="x">${num(8000,420000)} interleavings</span>`]),[150,`test result: <span class="g">ok</span>. 4 passed; 0 failed; finished in ${sec(3,9)}`]]],
+  ['perf stat -e cycles,instructions,cache-misses,branch-misses ./target/release/ycsb -w c -t 32',()=>[[1600,`  ops/sec  <span class="w">${num(41e6,47e6)}</span>   p50 ${rnd(310,390)}ns   p99 ${rnd(900,1300)}ns   p99.9 ${rnd(4,7)}.${rnd(0,9)}µs`],
+    [200,`  ${num(38e10,44e10).padStart(18)}  cycles`],[60,`  ${num(91e10,99e10).padStart(18)}  instructions     <span class="x">#  2.${rnd(10,48)} insn per cycle</span>`],[60,`  ${num(5e8,9e8).padStart(18)}  cache-misses`],[60,`  ${num(1e8,3e8).padStart(18)}  branch-misses    <span class="x">#  0.${rnd(11,38)}% of all branches</span>`]]],
+  ['cargo +nightly miri test sync::deque',()=>[[900,G('Running','unittests src/lib.rs (target/miri/debug/deps/ringkv)')],...['empty_pop','full_push_returns_value','steal_then_pop','drop_remaining'].map(t=>[rnd(300,700),`test sync::deque::tests::${t} ... <span class="g">ok</span>`]),[100,`test result: <span class="g">ok</span>. 4 passed; 0 failed; finished in ${sec(5,9)}`]]],
+  ['./ci/jepsen.sh --workload register --nemesis partition,clock-skew --time 60',()=>[[500,'<span class="x">n1..n5</span> leader=n3 term=17'],[900,'<span class="y">nemesis</span> partition {n1 n3} | {n2 n4 n5}'],[700,'<span class="x">n4</span>     election won term=18 votes=3/5'],[800,'<span class="y">nemesis</span> heal; clock skew n3 +12ms'],[700,'<span class="x">n3</span>     stepped down, truncated 41 uncommitted entries'],[900,`<span class="g">linearizable</span>  ${num(180000,240000)} ops, 0 anomalies`]]],
+  ['make -C bpf && sudo bpftool prog load bpf/fsync_lat.bpf.o /sys/fs/bpf/fsync_lat',()=>[[500,'  CLANG    fsync_lat.bpf.o'],[500,'  GEN-SKEL fsync_lat.skel.h'],[700,`<span class="x">verifier:</span> processed ${num(700,1900)} insns (limit 1000000) max_states_per_insn 4 total_states ${rnd(60,140)}`]]],
+];
+say(PROMPT+'git log --oneline --graph -7');
+[['9f3c1ae','<span class="b">(HEAD -> feat/lease-reads)</span> raft: gate lease reads on clock drift bound'],['41d07be','raft: pipeline AppendEntries, cap inflight at 256'],['c8e25f0','wal: coalesce fsync across group commit window'],['7ab9913','index: triangular probing, drop tombstone rescan'],['e60f4d2','sync: fix missing SeqCst fence in deque pop'],['2b7718c','bpf: per-cgroup fsync latency histogram'],['d1a5e39','<span class="g">(tag: v0.9.2, main)</span> release 0.9.2']].forEach(([h,m])=>say(`* <span class="y">${h}</span> ${m}`));
+let job=0, busy=false, line=say(PROMPT);
+async function build(){
+  if(busy) return; busy=true; check(true); files.forEach(f=>f.dirty=false); chrome();
+  const [cmd,out]=JOBS[job++%JOBS.length];
+  for(let i=0;i<cmd.length;i+=2){ line.innerHTML=PROMPT+esc(cmd.slice(0,i+2)); await sleep(24); }
+  for(const [ms,h] of out()){ await sleep(ms); say(h); }
+  await sleep(150); line=say(PROMPT); check(false); busy=false;
+}
+
+/* ---------- input ---------- */
+let since=0;
+function type(n){
+  const from=lineAt(F,F.pos); let p=F.pos;
+  while(n-->0 && p<F.text.length-1){
+    p++;
+    if(F.text[p-1]==='\n'){ while(F.text[p]===' ') p++; break; }   // 자동 들여쓰기 후 잠깐 멈춤
+  }
+  advance(from,p);
+}
+function advance(from,p){
+  F.pos=p; typing=true;
+  const now=lineAt(F,p);
+  for(;F.seen<now;F.seen++){ asmFor(F,F.seen); since++; }
+  const was=F.dirty; F.dirty=true; if(!was) chrome();
+  draw(from); drawAsm();
+  if(p>=F.text.length-1){
+    build(); since=0;
+    const f=files[(files.indexOf(F)+1)%files.length];
+    if(f.pos>=f.text.length-1){ f.pos=f.start; f.seen=lineAt(f,f.start); f.asm=f.asm.slice(0,40); f.dirty=false; }
+    open(f);
+  } else if(since>=LINES_PER_BUILD && !busy){ since=0; build(); }
+}
+function back(){
+  if(F.pos<=F.start) return;
+  const from=lineAt(F,F.pos), ls=F.lines[from];
+  F.pos = /^ *$/.test(F.text.slice(ls,F.pos)) ? Math.max(F.start,ls-1) : F.pos-1;
+  typing=false; draw(Math.max(0,from-1));
+}
+function full(){
+  if(document.fullscreenElement) return;
+  const e=document.documentElement, r=e.requestFullscreen||e.webkitRequestFullscreen;
+  if(!r) return;
+  Promise.resolve(r.call(e,{navigationUI:'hide'})).then(()=>
+    navigator.keyboard?.lock?.(['Escape','KeyW','KeyT','KeyN','KeyR','F5'])).catch(()=>{});
+}
+addEventListener('keydown',e=>{
+  if(['Shift','Control','Alt','Meta','CapsLock','Escape','F11','HangulMode','HanjaMode'].includes(e.key)||e.altKey) { if(e.key==='Alt') e.preventDefault(); return; }
+  if(e.ctrlKey||e.metaKey){
+    if(e.code==='KeyS'){ e.preventDefault(); since=0; build(); }
+    else if(document.fullscreenElement) e.preventDefault();
+    return;
+  }
+  e.preventDefault(); full();
+  if(e.code==='Backspace') return back();
+  if(e.code==='Tab'){ const b=wordAt()[1]; if(b>F.pos) return advance(lineAt(F,F.pos),b); }
+  type(rnd(Math.max(1,CHARS_PER_KEY-2),CHARS_PER_KEY+2));
+});
+addEventListener('pointerdown',e=>{
+  const t=e.target.closest('[data-f]'); full();
+  if(t) open(files[+t.dataset.f]);
+  else if(e.pointerType==='touch') type(rnd(6,14));      // 휴대폰은 화면 두드리기로 입력
+});
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('dragstart',e=>e.preventDefault());
+addEventListener('resize',()=>{ measure(); place(); drawAsm(); });
+
+/* ---------- boot ---------- */
+for(const f of files) for(let n=0;n<f.seen;n++) asmFor(f,n);
+opened=files.slice(0,3);
+measure(); check(false); open(F);
+document.fonts?.ready.then(()=>{ measure(); place(); });
+</script>
+</body>
+</html>
